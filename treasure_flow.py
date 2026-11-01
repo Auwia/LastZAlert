@@ -47,8 +47,8 @@ THR_MARCH       = 0.85
 FLOW_TICK_SEC = 0.25
 ACTION_COOLDOWN_SEC = 1.2
 
-# Quando timer <= 5 sec, spam tap
-SPAM_WHEN_REMAINING_SEC = 5
+# Quando timer <= 15 sec, spam tap
+SPAM_WHEN_REMAINING_SEC = 15
 SPAM_TAPS_PER_TICK = 8          # quanti tap per "tick"
 SPAM_TICK_SLEEP = 0.02          # sleep fra tap durante lo spam
 
@@ -652,7 +652,7 @@ class TreasureFlow:
             # Verifica che almeno una macchina sia libera (icona Z).
             car_sleep_path = os.path.join(
                 os.path.dirname(__file__),
-                "treasure_flow", "march", "car_sleep.png"
+                "treasure_flow", "car_sleep", "car_sleep.png"
             )
             car_sleep = cv2.imread(car_sleep_path)
 
