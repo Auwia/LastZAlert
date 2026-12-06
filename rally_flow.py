@@ -396,9 +396,7 @@ class RallyFlow:
                 return
 
             self.log(f"[RALLY] march not clickable or disabled (score={score:.3f}) → exit")
-            self.cooldown_until = time.time() + 1
-            #adb_tap(*BOTTOM_LEFT)
-            #self.finish()
+            self.finish()
             return
 
         # -----------------------------------------
