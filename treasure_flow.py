@@ -40,7 +40,7 @@ MARCH_DIR       = os.path.join(TEMPL_DIR, "march")
 # Match thresholds (tarali)
 THR_CHAT_LINK   = 0.67
 THR_HELI = 0.65
-THR_MAGNIFIER   = 0.85
+THR_MAGNIFIER   = 0.80
 THR_MARCH       = 0.85
 
 # Loop / timings
@@ -81,7 +81,7 @@ ROI_CHAT_LINK = (0.02, 0.98, 0.18, 0.92)
 ROI_HELI = (0.0, 1.0, 0.0, 1.0) #backup: (0.15, 0.85, 0.25, 0.80)
 
 # Lente "Explore" sotto elicottero: zona sotto elicottero
-ROI_MAGNIFIER = (0.0, 1.0, 0.0, 1.0) #backup: (0.35, 0.65, 0.55, 0.85)
+ROI_MAGNIFIER = (0.15, 0.85, 0.15, 0.80) #backup: (0.35, 0.65, 0.55, 0.85)
 
 # Bottone March: pop-up centrale/basso
 ROI_MARCH = (0.0, 1.0, 0.0, 1.0)
