@@ -1,3 +1,9 @@
 {
-  "s4_vampire_guard.png": true
+  "berserk.png": true,
+  "blaze_ogre.png": false,
+  "boom.png": true,
+  "s4_night_countess.png": false,
+  "s4_vampire_guard.png": false,
+  "tyrant.png": true,
+  "zombie_saige.png": true
 }
