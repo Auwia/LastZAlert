@@ -52,35 +52,54 @@ TOUCH_GRAB_PID=""
 BOT_PID=""
 CLEANED_UP=0
 
+stop_process() {
+    local pid="$1"
+    local name="$2"
+
+    [ -n "$pid" ] || return 0
+
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "[STOP] $name"
+        kill -TERM "$pid" 2>/dev/null || true
+
+        for _ in {1..20}; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+        done
+
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "[STOP] Force stopping $name"
+            kill -KILL "$pid" 2>/dev/null || true
+        fi
+    fi
+
+    wait "$pid" 2>/dev/null || true
+}
+
 cleanup() {
     if [ "$CLEANED_UP" -eq 1 ]; then
         return
     fi
     CLEANED_UP=1
 
+    trap '' INT TERM
+
     echo
     echo "=== Stopping LastZAlert services ==="
 
-    if [ -n "$MONITOR_PID" ] && kill -0 "$MONITOR_PID" 2>/dev/null; then
-        echo "[STOP] Monitor"
-        kill "$MONITOR_PID" 2>/dev/null || true
-        wait "$MONITOR_PID" 2>/dev/null || true
+    stop_process "$BOT_PID" "Bot"
+    stop_process "$MONITOR_PID" "Monitor"
+
+    if [ -n "$TOUCH_GRAB_PID" ]; then
+        echo "[STOP] Releasing Android input device..."
+        timeout 5s adb -s "$ADB_DEVICE" shell \
+            "pkill -INT touch_grab 2>/dev/null || pkill touch_grab 2>/dev/null || true" \
+            >/dev/null 2>&1 || true
     fi
 
-    if [ -n "$TOUCH_GRAB_PID" ] && kill -0 "$TOUCH_GRAB_PID" 2>/dev/null; then
-        echo "[STOP] AndroidTouchGrab"
-        kill "$TOUCH_GRAB_PID" 2>/dev/null || true
-        wait "$TOUCH_GRAB_PID" 2>/dev/null || true
-    fi
-
-    echo "[STOP] Releasing Android input device..."
-    adb -s "$ADB_DEVICE" shell "pkill -INT touch_grab 2>/dev/null || pkill touch_grab 2>/dev/null || true" >/dev/null 2>&1 || true
-
-    if [ -n "$BOT_PID" ] && kill -0 "$BOT_PID" 2>/dev/null; then
-        echo "[STOP] Bot"
-        kill "$BOT_PID" 2>/dev/null || true
-        wait "$BOT_PID" 2>/dev/null || true
-    fi
+    stop_process "$TOUCH_GRAB_PID" "AndroidTouchGrab"
 
     echo "=== All services stopped ==="
 }
@@ -113,6 +132,43 @@ if ! adb -s "$ADB_DEVICE" get-state 2>/dev/null | grep -q "^device$"; then
 fi
 
 echo "[ADB] Device connected."
+
+# Ensure LZ4 Python dependency is available
+LZ4_PYTHON_READY=1
+
+if ! "$PROJECT_DIR/venv/bin/python" -c "import lz4.frame" >/dev/null 2>&1; then
+    echo "[LZ4] Installing Python dependency..."
+    if ! "$PROJECT_DIR/venv/bin/python" -m pip install lz4==4.4.5; then
+        echo "[LZ4] Python dependency unavailable. RAW fallback."
+        LZ4_PYTHON_READY=0
+    fi
+fi
+
+# Ensure Android LZ4 executable is available
+LZ4_REMOTE="/data/local/tmp/lz4"
+LZ4_LOCAL="$PROJECT_DIR/android_tools/arm64/lz4"
+
+if [ "$LZ4_PYTHON_READY" -eq 1 ]; then
+    if adb -s "$ADB_DEVICE" shell "$LZ4_REMOTE --version" >/dev/null 2>&1; then
+        echo "[LZ4] Android executable ready."
+    else
+        ANDROID_ABI="$(adb -s "$ADB_DEVICE" shell getprop ro.product.cpu.abi | tr -d '\r' || true)"
+
+        if [ "$ANDROID_ABI" = "arm64-v8a" ] && [ -f "$LZ4_LOCAL" ]; then
+            echo "[LZ4] Installing Android executable..."
+
+            if adb -s "$ADB_DEVICE" push "$LZ4_LOCAL" "$LZ4_REMOTE" &&
+               adb -s "$ADB_DEVICE" shell chmod 755 "$LZ4_REMOTE" &&
+               adb -s "$ADB_DEVICE" shell "$LZ4_REMOTE --version"; then
+                echo "[LZ4] Installation completed."
+            else
+                echo "[LZ4] Installation failed. RAW fallback."
+            fi
+        else
+            echo "[LZ4] Unsupported architecture or missing binary. RAW fallback."
+        fi
+    fi
+fi
 
 echo
 echo "[MONITOR] Checking port 8000..."

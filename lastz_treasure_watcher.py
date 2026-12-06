@@ -580,9 +580,9 @@ def capture_fresh_frame():
     Modalità screenshot-driven.
 
     Esegue SINCRONAMENTE:
-        ADB screencap
-        -> scrittura file
-        -> cv2.imread
+        ADB screencap RAW + LZ4 (fallback RAW)
+        -> conversione RGBA/BGR
+        -> salvataggio PNG per monitor
         -> ritorno immagine
 
     Quando questa funzione ritorna, img appartiene sicuramente
@@ -596,13 +596,45 @@ def capture_fresh_frame():
         perf_total_t0 = time.time() if DEBUG else None
         perf_adb_t0 = time.time() if DEBUG else None
 
-        proc = subprocess.run(
-            [ADB_CMD, "exec-out", "screencap", "-p"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=30,
-            check=False,
-        )
+        raw = None
+
+        try:
+            import lz4.frame
+
+            proc = subprocess.run(
+                [
+                    ADB_CMD,
+                    "exec-out",
+                    "screencap | /data/local/tmp/lz4 -1 -c",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                check=False,
+            )
+
+            if proc.returncode == 0 and proc.stdout:
+                raw = lz4.frame.decompress(proc.stdout)
+
+                if len(raw) < 12:
+                    raise ValueError("Invalid LZ4 RAW frame")
+            else:
+                raise RuntimeError(
+                    proc.stderr.decode("utf-8", errors="ignore")
+                )
+
+        except Exception as e:
+            log_event(f"[FRAME] LZ4 failed -> RAW fallback: {e}")
+
+            proc = subprocess.run(
+                [ADB_CMD, "exec-out", "screencap"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                check=False,
+            )
+
+            raw = proc.stdout
 
         if DEBUG:
             perf_adb = time.time() - perf_adb_t0
@@ -620,29 +652,62 @@ def capture_fresh_frame():
 
             return None
 
-        SCREENSHOT_ERROR_COUNT = 0
+        perf_decode_t0 = time.time() if DEBUG else None
 
-        perf_file_t0 = time.time() if DEBUG else None
+        if len(raw) < 12:
+            log_event("[FRAME] RAW header non valido")
+            SCREENSHOT_ERROR_COUNT += 1
+            return None
 
-        with open(tmp_path, "wb") as f:
-            f.write(proc.stdout)
+        width, height, pixel_format = np.frombuffer(
+            raw, dtype="<u4", count=3
+        ).tolist()
 
-        with SCREENSHOT_LOCK:
-            os.replace(tmp_path, SCREENSHOT_PATH)
+        header_size = len(raw) - width * height * 4
 
-        if DEBUG:
-            perf_file = time.time() - perf_file_t0
-            perf_decode_t0 = time.time()
+        if (
+            width <= 0
+            or height <= 0
+            or pixel_format != 1
+            or header_size not in (12, 16)
+        ):
+            log_event(
+                f"[FRAME] RAW format invalid: "
+                f"{width}x{height} format={pixel_format} "
+                f"header={header_size}"
+            )
+            SCREENSHOT_ERROR_COUNT += 1
+            return None
 
-        with SCREENSHOT_LOCK:
-            img = cv2.imread(SCREENSHOT_PATH, cv2.IMREAD_COLOR)
+        rgba = np.frombuffer(
+            raw, dtype=np.uint8, offset=header_size
+        ).reshape(height, width, 4)
+
+        img = cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
 
         if DEBUG:
             perf_decode = time.time() - perf_decode_t0
 
-        if img is None:
-            log_event("[FRAME] screenshot acquisito ma cv2.imread fallita")
+        perf_file_t0 = time.time() if DEBUG else None
+
+        ok, png = cv2.imencode(
+            ".png", img, [cv2.IMWRITE_PNG_COMPRESSION, 1]
+        )
+
+        if not ok:
+            log_event("[FRAME] PNG encoding failed")
             return None
+
+        with open(tmp_path, "wb") as f:
+            f.write(png.tobytes())
+
+        with SCREENSHOT_LOCK:
+            os.replace(tmp_path, SCREENSHOT_PATH)
+
+        SCREENSHOT_ERROR_COUNT = 0
+
+        if DEBUG:
+            perf_file = time.time() - perf_file_t0
 
         _frame_counter += 1
 
@@ -2242,4 +2307,15 @@ def main() -> None:
             time.sleep(1)
 
 if __name__ == "__main__":
+    import fcntl
+    import sys
+
+    lock_file = open("/tmp/lastz_treasure_watcher.lock", "w")
+
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("[LASTZ] ERRORE: un'altra istanza è già in esecuzione.")
+        sys.exit(1)
+
     main()

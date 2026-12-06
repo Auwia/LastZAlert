@@ -45,7 +45,7 @@ PORT = 8000
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-IMAGE_PATH = BASE_DIR / "debug" / "screen_monitor.png"
+IMAGE_PATH = BASE_DIR / "debug" / "screen_treasure.png"
 ICON_TEMPLATE_PATH = BASE_DIR / "boot" / "boot_icon.png"
 HEAL_BATCH_PATH = BASE_DIR / "heal_batch.txt"
 
@@ -710,6 +710,10 @@ HTML = """<!doctype html>
           >⚡ ALL WF: ON</button>
 
           <button id="touchControlBtn" onclick="toggleTouchControl()">📱 CONTROLLO TOUCH: OFF</button>
+          <label class="flow-switch" style="grid-column:1 / -1">
+            <span>TOUCH GRAB (touch fisico)</span>
+            <input id="touchGrabSwitch" type="checkbox" onchange="changeTouchGrab(this.checked)">
+          </label>
         </div>
       </section>
 
@@ -721,7 +725,7 @@ HTML = """<!doctype html>
           <label class="flow-switch">
             <span>TREASURE</span>
             <input id="treasureSwitch" type="checkbox"
-                   onchange="setFlowEnabled('treasure', this.checked)">
+                   onchange="confirmFlowChange('treasure', this)">
           </label>
 
           <div class="flow-switch">
@@ -741,14 +745,14 @@ HTML = """<!doctype html>
           <label class="flow-switch">
             <span>HQ</span>
             <input id="hqSwitch" type="checkbox"
-                   onchange="setFlowEnabled('hq', this.checked)">
+                   onchange="confirmFlowChange('hq', this)">
           </label>
 
           <div class="heal-row">
             <label class="flow-switch">
               <span>HEAL</span>
               <input id="healSwitch" type="checkbox"
-                     onchange="setFlowEnabled('heal', this.checked)">
+                     onchange="confirmFlowChange('heal', this)">
             </label>
 
             <input id="healBatchInput"
@@ -764,13 +768,13 @@ HTML = """<!doctype html>
           <label class="flow-switch">
             <span>DONATION</span>
             <input id="donationSwitch" type="checkbox"
-                   onchange="setFlowEnabled('donation', this.checked)">
+                   onchange="confirmFlowChange('donation', this)">
           </label>
 
           <label class="flow-switch">
             <span>MINISTRY</span>
             <input id="ministrySwitch" type="checkbox"
-                   onchange="setFlowEnabled('ministry', this.checked)">
+                   onchange="confirmFlowChange('ministry', this)">
           </label>
 
           <div class="ministry-group">
@@ -799,13 +803,13 @@ HTML = """<!doctype html>
           <label class="flow-switch">
             <span>FORZIERE</span>
             <input id="forziereSwitch" type="checkbox"
-                   onchange="setFlowEnabled('forziere', this.checked)">
+                   onchange="confirmFlowChange('forziere', this)">
           </label>
 
           <label class="flow-switch">
             <span>RESEARCH</span>
             <input id="researchSwitch" type="checkbox"
-                   onchange="setFlowEnabled('research', this.checked)">
+                   onchange="confirmFlowChange('research', this)">
           </label>
           <div class="flow-switch">
             <label for="researchModeSelect">🔬 Research mode</label>
@@ -838,13 +842,13 @@ HTML = """<!doctype html>
           <label class="flow-switch">
             <span>BOUNTY</span>
             <input id="bountySwitch" type="checkbox"
-                   onchange="setFlowEnabled('bounty', this.checked)">
+                   onchange="confirmFlowChange('bounty', this)">
           </label>
 
           <label class="flow-switch">
             <span>GENERIC</span>
             <input id="genericSwitch" type="checkbox"
-                   onchange="setFlowEnabled('generic', this.checked)">
+                   onchange="confirmFlowChange('generic', this)">
           </label>
 
         </div>
@@ -892,6 +896,7 @@ HTML = """<!doctype html>
     const healBatchBtn = document.getElementById("healBatchBtn");
     const modeLabel = document.getElementById("modeLabel");
     const touchControlBtn = document.getElementById("touchControlBtn");
+    const touchGrabSwitch = document.getElementById("touchGrabSwitch");
     const screenWrap = document.getElementById("screenWrap");
     const touchMarker = document.getElementById("touchMarker");
     const touchHelp = document.getElementById("touchHelp");
@@ -1055,6 +1060,12 @@ HTML = """<!doctype html>
       // If everything is ON -> switch everything OFF.
       // Otherwise -> switch everything ON.
       const newState = !allEnabled;
+      if (!window.confirm(
+        "Confermi di voler " + (newState ? "ATTIVARE" : "DISATTIVARE") +
+        " TUTTI i workflow?"
+      )) {
+        return;
+      }
 
       allWorkflowsBtn.disabled = true;
 
@@ -1659,11 +1670,40 @@ HTML = """<!doctype html>
       img.src = "/image?v=" + encodeURIComponent(version || Date.now());
     }
 
+    async function changeTouchGrab(enabled) {
+      if (!window.confirm(
+          enabled ? "Bloccare il touchscreen fisico Android?" :
+                    "Sbloccare il touchscreen fisico Android?")) {
+        touchGrabSwitch.checked = !enabled;
+        return;
+      }
+      touchGrabSwitch.disabled = true;
+      setStatus("TOUCH GRAB: modifica in corso…");
+      try {
+        const response = await fetch("/action/set-touch-grab", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "comando fallito");
+        touchGrabSwitch.checked = data.enabled;
+        setStatus("TOUCH GRAB " + (data.enabled ? "ON" : "OFF"), "ok");
+      } catch (err) {
+        touchGrabSwitch.checked = !enabled;
+        setStatus("Errore TOUCH GRAB: " + err.message, "err");
+      } finally {
+        touchGrabSwitch.disabled = false;
+      }
+    }
+
     async function fetchConfig() {
       try {
         const r = await fetch("/config");
         const data = await r.json();
         modeLabel.textContent = data.control_mode || "-";
+        touchGrabSwitch.checked = data.touch_grab_enabled === true;
+        touchGrabSwitch.disabled = data.touch_grab_enabled == null;
 
         const treasureSelect =
           document.getElementById("treasureModeSelect");
@@ -1977,6 +2017,18 @@ HTML = """<!doctype html>
       }
     }
 
+    function confirmFlowChange(flow, checkbox) {
+      const enabled = checkbox.checked;
+      const action = enabled ? "ATTIVARE" : "DISATTIVARE";
+      if (!window.confirm("Confermi di voler " + action + " " + flow.toUpperCase() + "?")) {
+        checkbox.checked = !enabled;
+        updateAllWorkflowsButton();
+        setStatus("Modifica annullata: " + flow.toUpperCase());
+        return;
+      }
+      setFlowEnabled(flow, enabled);
+    }
+
     async function setFlowEnabled(flow, enabled) {
       const sw = flowSwitches[flow];
 
@@ -2097,12 +2149,12 @@ def safe_send(handler, status_code, content_type, body, extra_headers=None):
         raise
 
 
-WEBP_PATH = IMAGE_PATH.with_suffix(".webp")
+
 
 
 def get_image_version():
     try:
-        st = WEBP_PATH.stat()
+        st = IMAGE_PATH.stat()
         return f"{st.st_mtime_ns}-{st.st_size}"
     except FileNotFoundError:
         return "missing"
@@ -2146,14 +2198,10 @@ def adb_exec_bytes(args, timeout=ADB_SCREENSHOT_TIMEOUT):
 
 
 def adb_capture_screen_cv():
-    data = adb_exec_bytes(["exec-out", "screencap", "-p"])
-    if not data:
-        raise RuntimeError("Screenshot adb vuoto")
+    img = cv2.imread(str(IMAGE_PATH), cv2.IMREAD_COLOR)
 
-    arr = np.frombuffer(data, dtype=np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
-        raise RuntimeError("Impossibile decodificare screenshot adb")
+        raise RuntimeError("Screenshot del bot non disponibile")
 
     return img
 
@@ -2536,6 +2584,59 @@ def calibra_bottom_right():
     return f"2x tap su ({x},{y}) con sleep {ADB_CALIBRA_SLEEP}s"
 
 
+# --- AndroidTouchGrab: gestione touchscreen fisico via ADB ---
+TOUCH_GRAB_REMOTE = "/data/local/tmp/touch_grab"
+
+def touch_grab_adb():
+    from config import ADB_DEVICE
+    if not ADB_DEVICE:
+        raise RuntimeError("ADB_DEVICE non configurato in .env")
+    return [ADB_PATH, "-s", ADB_DEVICE]
+
+
+def touch_grab_status():
+    result = subprocess.run(
+        touch_grab_adb() + ["shell", "pidof", "touch_grab"],
+        capture_output=True, text=True, timeout=8
+    )
+    if result.returncode == 0:
+        return bool(result.stdout.strip())
+    if result.returncode == 1 and not result.stdout.strip() and not result.stderr.strip():
+        return False
+    raise RuntimeError(result.stderr.strip() or "Impossibile leggere stato touch_grab")
+
+
+def touch_grab_status_safe():
+    try:
+        return touch_grab_status()
+    except Exception:
+        return None
+
+
+def set_touch_grab(enabled):
+    current = touch_grab_status()
+    if current == enabled:
+        return current
+
+    adb = touch_grab_adb()
+    if enabled:
+        # Esecuzione asincrona: il processo resta attivo e blocca /dev/input/event2.
+        subprocess.Popen(
+            adb + ["shell", TOUCH_GRAB_REMOTE],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    else:
+        # SIGINT: AndroidTouchGrab rilascia EVIOCGRAB e termina.
+        run_cmd(adb + ["shell", "pkill", "-INT", "touch_grab"])
+
+    for _ in range(12):
+        time.sleep(0.25)
+        if touch_grab_status() == enabled:
+            return enabled
+    raise RuntimeError("TOUCH GRAB non ha raggiunto lo stato richiesto")
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
@@ -2570,6 +2671,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/config"):
             return json_response(self, 200, {
                 "control_mode": CONTROL_MODE,
+                "touch_grab_enabled": touch_grab_status_safe(),
                 "image_path": str(IMAGE_PATH),
                 "icon_template_path": str(ICON_TEMPLATE_PATH),
                 "heal_batch_path": str(HEAL_BATCH_PATH),
@@ -2598,6 +2700,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/action/touch":
             return self.handle_touch_action()
+
+        if self.path == "/action/set-touch-grab":
+            return self.handle_set_touch_grab()
 
         if self.path == "/action/set-heal-batch":
             return self.handle_set_heal_batch()
@@ -2651,6 +2756,29 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": False,
                 "error": str(error)
             })
+
+    def handle_set_touch_grab(self):
+        try:
+            payload = json.loads(self.read_request_body().decode("utf-8") or "{}")
+            enabled = payload.get("enabled")
+            if type(enabled) is not bool:
+                return json_response(self, 400, {
+                    "ok": False, "error": "enabled deve essere true/false"
+                })
+        except Exception as exc:
+            return json_response(self, 400, {"ok": False, "error": str(exc)})
+
+        if not ACTION_LOCK.acquire(blocking=False):
+            return json_response(self, 409, {
+                "ok": False, "error": "azione già in corso"
+            })
+        try:
+            actual = set_touch_grab(enabled)
+            return json_response(self, 200, {"ok": True, "enabled": actual})
+        except Exception as exc:
+            return json_response(self, 500, {"ok": False, "error": str(exc)})
+        finally:
+            ACTION_LOCK.release()
 
     def read_request_body(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -2947,7 +3075,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_image(self):
         try:
-            data = WEBP_PATH.read_bytes()
+            data = IMAGE_PATH.read_bytes()
         except FileNotFoundError:
             return safe_send(
                 self, 503, "text/plain; charset=utf-8",
@@ -2962,7 +3090,7 @@ class Handler(BaseHTTPRequestHandler):
         return safe_send(
             self,
             200,
-            "image/webp",
+            "image/png",
             data,
             {
                 "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -3000,65 +3128,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 
-def independent_screenshot_loop():
-    """Capture Android screen independently from game workflows."""
-    import subprocess
-    import threading
-    import time
-
-    print("[SCREENSHOT] Independent ADB capture started", flush=True)
-
-    while True:
-        try:
-            result = subprocess.run(
-                adb_prefix() + ["exec-out", "screencap", "-p"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=15,
-            )
-
-            data = result.stdout
-
-            if result.returncode == 0 and data.startswith(
-                bytes.fromhex("89504e470d0a1a0a")
-            ):
-                temp = IMAGE_PATH.with_name("screen_monitor.tmp")
-                temp.write_bytes(data)
-                temp.replace(IMAGE_PATH)
-
-                # Convert only the monitor copy, preserving original PNG.
-                from PIL import Image
-                webp_temp = WEBP_PATH.with_suffix(".webp.tmp")
-                with Image.open(IMAGE_PATH) as img:
-                    img.save(
-                        webp_temp,
-                        format="WEBP",
-                        quality=80,
-                        method=4,
-                    )
-                webp_temp.replace(WEBP_PATH)
-            else:
-                print(
-                    "[SCREENSHOT] Capture failed:",
-                    result.stderr.decode(errors="replace"),
-                    flush=True,
-                )
-
-        except Exception as e:
-            print(f"[SCREENSHOT] ERROR: {e}", flush=True)
-
-        time.sleep(1)
-
-
 def main():
-    import threading
-
-    threading.Thread(
-        target=independent_screenshot_loop,
-        name="monitor-screenshot",
-        daemon=True,
-    ).start()
-
     ThreadingHTTPServer.daemon_threads = True
     server = ThreadingHTTPServer((HOST, PORT), Handler)
 

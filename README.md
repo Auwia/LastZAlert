@@ -28,6 +28,29 @@ Activate the environment:
 
     source venv/bin/activate
 
+## Optional LZ4 screenshot compression
+
+LastZAlert supports lossless LZ4 compression for RAW Android screenshots.
+
+To build the ARM64 executable locally on Ubuntu:
+
+    sudo apt install -y build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+    ./android_tools/build_lz4.sh
+
+The build script downloads the official LZ4 v1.10.0 source code
+and compiles a static ARM64 executable.
+
+The generated executable is excluded from Git.
+
+When LastZAlert starts, the launcher checks whether LZ4 is
+available on the Android device and installs it automatically
+if the locally compiled executable is available.
+
+If LZ4 is unavailable or compression fails, the screenshot
+engine falls back to uncompressed RAW screenshots.
+
+The current RAW screenshot decoder supports RGBA8888 frames.
+
 ## Android / ADB
 
 Enable Developer options and USB debugging on the Android device.
@@ -45,6 +68,26 @@ Configure your Android device in `.env`:
 Use the IP address and port assigned to your own Android device.
 
 Wireless ADB can also be used if it is already configured on the Android device.
+
+## AndroidTouchGrab
+
+AndroidTouchGrab blocks physical touchscreen input while
+preserving ADB-based control.
+
+It is particularly useful for devices affected by ghost touches
+or damaged touchscreens.
+
+Project repository:
+
+https://github.com/Auwia/AndroidTouchGrab
+
+Install the appropriate executable on the Android device before
+starting LastZAlert. The launcher expects it at:
+
+    /data/local/tmp/touch_grab
+
+The physical touchscreen can also be enabled or disabled
+directly from the web monitor.
 
 ## Discord notifications
 
@@ -82,6 +125,81 @@ This is especially useful when controlling a phone with a damaged or unusable to
 
 Stop everything with `Ctrl+C`.
 
+The launcher handles SIGINT and SIGTERM and performs
+automatic cleanup of:
+
+- the automation bot;
+- the web monitor;
+- AndroidTouchGrab.
+
+The physical touchscreen is released during normal shutdown.
+
+A process lock prevents multiple instances of the automation
+bot from running simultaneously.
+
+## Screenshot architecture
+
+The automation bot is the only continuous screenshot producer.
+
+    Android device
+        |
+        | ADB RAW + LZ4 (or RAW fallback)
+        v
+    LastZAlert screenshot engine
+        |
+        +--> OpenCV / OCR / workflows
+        |
+        +--> debug/screen_treasure.png
+                  |
+                  v
+              Web monitor
+
+The PNG screenshot is updated atomically.
+
+The web monitor reads the existing PNG file and does not
+perform independent ADB screenshot captures.
+
+This reduces redundant Android screen captures, ADB traffic
+and CPU usage.
+
+If the bot stops, the monitor displays the last available frame.
+
+## Web monitor
+
+The web monitor is available on port 8000.
+
+    http://localhost:8000
+
+Features include:
+
+- Live screenshot visualization.
+- Workflow activation and deactivation.
+- Confirmation dialogs for workflow changes.
+- Global workflow controls.
+- Remote Android touch controls.
+- Physical touchscreen blocking and unblocking.
+- Workflow configuration.
+
+The monitor should only be exposed to a trusted local network.
+
+## Performance diagnostics
+
+Performance logging can be enabled by setting:
+
+    DEBUG = True
+
+in `lastz_treasure_watcher.py`.
+
+Screenshot performance logs include:
+
+- ADB acquisition and decompression time.
+- Image conversion time.
+- PNG encoding and file writing time.
+- Total screenshot processing time.
+- Transferred screenshot size.
+
+Set `DEBUG = False` for normal operation.
+
 ## Updating
 
 Pull the latest version and update dependencies:
@@ -93,3 +211,14 @@ Pull the latest version and update dependencies:
 ## License
 
 This project is licensed under the MIT License. See `LICENSE` for details.
+
+LZ4 is a separate third-party project.
+
+- LZ4 command-line utility: GPLv2.
+- LZ4 library: BSD 2-Clause License.
+
+See `android_tools/LICENSE.lz4` and
+`android_tools/LICENSE.lz4.lib`.
+
+The compiled LZ4 executable is generated locally and is not
+distributed in this repository.

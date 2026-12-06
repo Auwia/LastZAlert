@@ -213,3 +213,6 @@ debug
 
 # Python dependencies must be versioned
 !requirements.txt
+
+# Locally compiled Android executable
+/android_tools/arm64/lz4
