@@ -2016,11 +2016,11 @@ def run_screenshot_driven_engine(
 
     while not stop_evt.is_set():
 
+        img = capture_fresh_frame()
+
         if not lastz_game_foreground():
             time.sleep(1.0)
             continue
-
-        img = capture_fresh_frame()
 
         if img is None:
             time.sleep(0.5)
