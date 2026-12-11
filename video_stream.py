@@ -171,30 +171,65 @@ class VideoStream:
                 ]
             )
 
-            if self.stop_event.wait(2):
+            deadline = time.monotonic() + 15
+            attempts = 0
+
+            while not self.stop_event.is_set():
+                if server.poll() is not None:
+                    raise RuntimeError(
+                        f"scrcpy-server exited: {server.returncode}"
+                    )
+
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"Handshake timeout after {attempts} attempts"
+                    )
+
+                attempts += 1
+
+                try:
+                    sock = socket.create_connection(
+                        ("127.0.0.1", port),
+                        timeout=2,
+                    )
+
+                    sock.settimeout(2)
+
+                    with self.lock:
+                        self.sock = sock
+
+                    dummy = sock.recv(1)
+
+                    if dummy != b"\x00":
+                        raise ConnectionError(
+                            f"Handshake received: {dummy.hex() or 'EOF'}"
+                        )
+
+                    self.log(
+                        f"[VIDEO] handshake OK "
+                        f"after {attempts} attempt(s)"
+                    )
+                    break
+
+                except OSError as exc:
+                    if sock is not None:
+                        sock.close()
+                        sock = None
+
+                    with self.lock:
+                        self.sock = None
+
+                    self.log(
+                        f"[VIDEO] handshake attempt "
+                        f"{attempts}: {exc}"
+                    )
+
+                    self.stop_event.wait(0.2)
+
+            if self.stop_event.is_set():
                 return
 
-            if server.poll() is not None:
-                raise RuntimeError("scrcpy-server terminated")
-
-            sock = socket.create_connection(
-                ("127.0.0.1", port),
-                timeout=5,
-            )
-
             sock.settimeout(10)
-
-            dummy = sock.recv(1)
-
-            if dummy != b"\x00":
-                raise ConnectionError(
-                    f"Invalid scrcpy handshake: {dummy.hex()}"
-                )
-
-            self.log("[VIDEO] handshake OK")
-
-            with self.lock:
-                self.sock = sock
 
             decoder = av.CodecContext.create("h264", "r")
             decoder.thread_count = 1
