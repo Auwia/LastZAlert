@@ -118,7 +118,7 @@ class VideoStream:
         sock = None
         port = None
 
-        scid = secrets.token_hex(4)
+        scid = f"{secrets.randbelow(0x7fffffff) + 1:08x}"
         socket_name = f"scrcpy_{scid}"
 
         try:
@@ -156,7 +156,7 @@ class VideoStream:
                     "com.genymobile.scrcpy.Server",
                     "3.3.4",
                     f"scid={scid}",
-                    "log_level=info",
+                    "log_level=debug",
                     "tunnel_forward=true",
                     "audio=false",
                     "control=false",
@@ -166,7 +166,7 @@ class VideoStream:
                     f"max_fps={self.max_fps}",
                     "send_device_meta=false",
                     "send_frame_meta=false",
-                    "send_dummy_byte=false",
+                    "send_dummy_byte=true",
                     "send_codec_meta=false",
                 ]
             )
@@ -182,7 +182,16 @@ class VideoStream:
                 timeout=5,
             )
 
-            sock.settimeout(5)
+            sock.settimeout(10)
+
+            dummy = sock.recv(1)
+
+            if dummy != b"\x00":
+                raise ConnectionError(
+                    f"Invalid scrcpy handshake: {dummy.hex()}"
+                )
+
+            self.log("[VIDEO] handshake OK")
 
             with self.lock:
                 self.sock = sock
