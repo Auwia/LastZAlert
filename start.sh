@@ -45,6 +45,10 @@ if [ -z "$ADB_DEVICE" ]; then
     echo "  ADB_DEVICE=192.168.0.95:5555"
     exit 1
 fi
+# Restrict all inherited ADB commands to the configured device.
+export ADB_DEVICE
+export ANDROID_SERIAL="$ADB_DEVICE"
+
 TOUCH_GRAB_REMOTE="/data/local/tmp/touch_grab"
 
 MONITOR_PID=""
@@ -132,6 +136,11 @@ if ! adb -s "$ADB_DEVICE" get-state 2>/dev/null | grep -q "^device$"; then
 fi
 
 echo "[ADB] Device connected."
+
+echo "[DISPLAY] Setting minimum brightness..."
+adb -s "$ADB_DEVICE" shell settings put system screen_brightness_mode 0
+adb -s "$ADB_DEVICE" shell settings put system screen_brightness 0
+
 
 # Ensure LZ4 Python dependency is available
 LZ4_PYTHON_READY=1

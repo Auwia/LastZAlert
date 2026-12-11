@@ -255,37 +255,47 @@ def run_cmd(cmd: List[str], timeout: int = 30) -> Tuple[int, str, str]:
 
 
 def check_adb_device() -> bool:
-    code, out, err = run_cmd([ADB_CMD, "devices"])
-    if code != 0:
-        print("[!] adb devices error:", err)
+    code, out, err = run_cmd(
+        [ADB_CMD, "-s", ADB_DEVICE, "get-state"],
+        timeout=5
+    )
+
+    if code != 0 or out.strip() != "device":
+        print(f"[!] Device {ADB_DEVICE} unavailable: {err.strip()}")
         return False
 
-    devices = [line for line in out.strip().splitlines()[1:] if line.strip() and "device" in line]
-    if not devices:
-        print("[!] Nessun device ADB trovato.")
-        return False
-
-    print("[+] Device:", devices[0])
+    print(f"[+] Device: {ADB_DEVICE}")
     return True
 
 
 def reset_adb() -> None:
     try:
-        print("[ADB] killing server")
-        subprocess.run([ADB_CMD, "kill-server"], timeout=5)
-        time.sleep(2)
-
-        print("[ADB] starting server")
-        subprocess.run([ADB_CMD, "start-server"], timeout=5)
-        time.sleep(2)
-
         print(f"[ADB] reconnecting to {ADB_DEVICE}")
-        subprocess.run([ADB_CMD, "connect", ADB_DEVICE], timeout=10)
-        time.sleep(2)
+
+        subprocess.run(
+            [ADB_CMD, "disconnect", ADB_DEVICE],
+            timeout=5
+        )
+
+        subprocess.run(
+            [ADB_CMD, "connect", ADB_DEVICE],
+            timeout=10,
+            check=True
+        )
 
         print("[ADB] waiting for device")
-        subprocess.run([ADB_CMD, "wait-for-device"], timeout=10)
-        print("[ADB] device reconnected")
+
+        subprocess.run(
+            [ADB_CMD, "-s", ADB_DEVICE, "wait-for-device"],
+            timeout=10,
+            check=True
+        )
+
+        if check_adb_device():
+            print("[ADB] device reconnected")
+        else:
+            print("[ADB] device reconnection failed")
+
     except Exception as exc:
         print("[ADB] reset failed:", exc)
 
