@@ -31,6 +31,8 @@ from flow_control import (
     set_rally_monster_enabled,
     RALLY_MONSTERS_DIR,
     get_treasure_flow_mode,
+    is_treasure_record_enabled,
+    set_treasure_record_enabled,
     set_treasure_flow_mode,
     get_research_flow_mode,
     set_research_flow_mode,
@@ -741,6 +743,13 @@ HTML = """<!doctype html>
               <option value="original">Original</option>
             </select>
           </div>
+
+          <label class="flow-switch">
+            <span>🎥 Record Treasure Video</span>
+            <input id="treasureRecordSwitch"
+                   type="checkbox"
+                   onchange="setTreasureRecord(this.checked)">
+          </label>
 
           <label class="flow-switch">
             <span>HQ</span>
@@ -1705,6 +1714,13 @@ HTML = """<!doctype html>
         touchGrabSwitch.checked = data.touch_grab_enabled === true;
         touchGrabSwitch.disabled = data.touch_grab_enabled == null;
 
+        const recordSwitch =
+          document.getElementById("treasureRecordSwitch");
+
+        if (!recordSwitch.disabled) {
+          recordSwitch.checked = data.treasure_record_enabled === true;
+        }
+
         const treasureSelect =
           document.getElementById("treasureModeSelect");
 
@@ -1969,6 +1985,37 @@ HTML = """<!doctype html>
         await fetchConfig();
       } finally {
         select.disabled = false;
+      }
+    }
+
+    async function setTreasureRecord(enabled) {
+      const sw = document.getElementById("treasureRecordSwitch");
+      sw.disabled = true;
+
+      try {
+        const response = await fetch("/action/set-treasure-record", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled})
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || "Unknown error");
+        }
+
+        sw.checked = data.enabled;
+        setStatus(
+          "Treasure recording: " + (data.enabled ? "ON" : "OFF"),
+          "ok"
+        );
+
+      } catch (error) {
+        sw.checked = !enabled;
+        setStatus("Recording error: " + error.message, "err");
+      } finally {
+        sw.disabled = false;
       }
     }
 
@@ -2520,24 +2567,13 @@ def execute_touch_action(payload):
     )
 
 def close_game():
-    if CONTROL_MODE == "adb":
-        for _ in range(ADB_BACK_COUNT):
-            run_cmd(adb_prefix() + ["shell", "input", "keyevent", ADB_BACK_KEYCODE])
-            time.sleep(ADB_BACK_DELAY)
+    if CONTROL_MODE != "adb":
+        raise RuntimeError("CLOSE supporta solo ADB")
 
-        time.sleep(ADB_CONFIRM_DELAY)
-        run_cmd(adb_prefix() + ["shell", "input", "tap", str(ADB_OK_X), str(ADB_OK_Y)])
-        return f"adb: {ADB_BACK_COUNT}x BACK + tap Confirm ({ADB_OK_X},{ADB_OK_Y})"
+    package = "com.readygo.barrel.gp"
+    run_cmd(adb_prefix() + ["shell", "am", "force-stop", package])
 
-    if CONTROL_MODE == "xdotool":
-        activate_window_if_needed()
-        run_cmd(["xdotool", "key", XDO_BACK_KEY])
-        time.sleep(0.7)
-        run_cmd(["xdotool", "mousemove", str(XDO_OK_X), str(XDO_OK_Y), "click", "1"])
-        return f"xdotool: {XDO_BACK_KEY} + click su OK ({XDO_OK_X},{XDO_OK_Y})"
-
-    raise RuntimeError(f"CONTROL_MODE non valido: {CONTROL_MODE}")
-
+    return f"App chiusa: {package}"
 
 def tap_lastz_icon():
     """
@@ -2680,6 +2716,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ministries": get_all_ministry_states(),
                 "rally_monsters": get_all_rally_monster_states(),
                 "treasure_flow_mode": get_treasure_flow_mode(),
+                "treasure_record_enabled": is_treasure_record_enabled(),
                 "research_flow_mode": get_research_flow_mode(),
             })
 
@@ -2709,6 +2746,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/action/set-research-mode":
             return self.handle_set_research_mode()
+
+        if self.path == "/action/set-treasure-record":
+            return self.handle_set_treasure_record()
 
         if self.path == "/action/set-treasure-mode":
             return self.handle_set_treasure_mode()
@@ -2803,6 +2843,36 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "mode": mode,
                 "restart_required": True,
+            })
+
+        except (ValueError, UnicodeDecodeError) as exc:
+            return json_response(self, 400, {
+                "ok": False,
+                "error": str(exc),
+            })
+
+        except OSError as exc:
+            return json_response(self, 500, {
+                "ok": False,
+                "error": str(exc),
+            })
+
+    def handle_set_treasure_record(self):
+        try:
+            payload = json.loads(
+                self.read_request_body().decode("utf-8")
+            )
+
+            if not isinstance(payload, dict):
+                raise ValueError("Expected JSON object")
+
+            enabled = set_treasure_record_enabled(
+                payload.get("enabled")
+            )
+
+            return json_response(self, 200, {
+                "ok": True,
+                "enabled": enabled,
             })
 
         except (ValueError, UnicodeDecodeError) as exc:

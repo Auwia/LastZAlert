@@ -277,3 +277,27 @@ def set_rally_monster_enabled(name, enabled):
         temporary.replace(RALLY_MONSTERS_CONFIG)
 
     return enabled
+
+
+# ============================================================
+# TREASURE VIDEO RECORDING
+# ============================================================
+
+TREASURE_RECORD_PATH = BASE_DIR / "treasure_record_enabled.txt"
+
+
+def is_treasure_record_enabled():
+    try:
+        return TREASURE_RECORD_PATH.read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def set_treasure_record_enabled(enabled):
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be boolean")
+
+    temporary = TREASURE_RECORD_PATH.with_suffix(".tmp")
+    temporary.write_text("1\n" if enabled else "0\n")
+    temporary.replace(TREASURE_RECORD_PATH)
+    return enabled
