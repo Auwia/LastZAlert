@@ -157,6 +157,24 @@ class RallyFlow:
         self.confirm_templates = load_templates("rally/confirm")
         self.team_details_templates = load_templates("rally/team_details")
 
+    def _match_add_in_slot(self, img, frac):
+        fx, fy = frac
+
+        add_roi = (
+            max(0.0, fx - 0.20),
+            min(1.0, fx + 0.10),
+            max(0.0, fy - 0.095),
+            min(1.0, fy + 0.095),
+        )
+
+        roi, coords = crop_roi4(img, add_roi)
+
+        name, score, loc, hw = match_any(
+            roi, self.add_templates
+        )
+
+        return name, score, loc, hw, roi, coords
+
     def _tap_frac(self, img, frac, label):
         h, w = img.shape[:2]
         x = int(w * frac[0])
@@ -309,7 +327,35 @@ class RallyFlow:
                     2,
                 )
 
-                if score > best["score"]:
+                if (
+                    name is not None
+                    and score >= MONSTER_THRESHOLD
+                    and score > best["score"]
+                ):
+                    add_name, add_score, _, _, add_img, _ = (
+                        self._match_add_in_slot(
+                            img, slot["add_tap"]
+                        )
+                    )
+
+                    if add_name is None or add_score < ADD_THRESHOLD:
+                        self.log(
+                            f"[RALLY] {slot['name']} skipped "
+                            f"monster={name} "
+                            f"monster_score={score:.3f} "
+                            f"add_score={add_score:.3f}"
+                        )
+
+                        cv2.imwrite(
+                            os.path.join(
+                                RALLY_DEBUG_DIR,
+                                f"add_rejected_{slot['name']}.png"
+                            ),
+                            add_img
+                        )
+
+                        continue
+
                     best.update({
                         "slot": slot["name"],
                         "name": name,
@@ -365,22 +411,44 @@ class RallyFlow:
         # CLICK ADD
         # -----------------------------------------
         if self.state == RallyState.CLICK_ADD:
-            if self.pending_add_tap is not None:
-                self._tap_frac(img, self.pending_add_tap, "add")
-                self.pending_add_tap = None
-                self.log("[RALLY] join rally")
+
+            if self.pending_add_tap is None:
+                self.log("[RALLY] no selected ADD slot -> exit")
+                self.finish()
+                return
+
+            frac = self.pending_add_tap
+            self.pending_add_tap = None
+
+            name, score, loc, hw, roi, coords = (
+                self._match_add_in_slot(img, frac)
+            )
+
+            if name is not None and score >= ADD_THRESHOLD:
+
+                x, y = tap_match_in_fullscreen(
+                    coords, loc, hw
+                )
+
+                self.log(
+                    f"[RALLY] ADD matched template={name} "
+                    f"score={score:.3f} @ {x},{y}"
+                )
+
                 self.set_state(RallyState.CLICK_MARCH, cooldown=1)
                 return
 
-            name, score, loc, hw = match_any(img, self.add_templates)
+            cv2.imwrite(
+                os.path.join(RALLY_DEBUG_DIR, "add_rejected.png"),
+                roi
+            )
 
-            if score >= ADD_THRESHOLD:
-                tap_match_in_fullscreen((0, 0, img.shape[1], img.shape[0]), loc, hw)
-                self.log(f"[RALLY] join rally template={name} score={score:.3f}")
-                self.set_state(RallyState.CLICK_MARCH, cooldown=1)
-                return
+            self.log(
+                f"[RALLY] ADD rejected "
+                f"score={score:.3f} thr={ADD_THRESHOLD:.2f} "
+                f"-> exit"
+            )
 
-            self.log(f"[RALLY] add not found score={score:.3f} -> exit")
             self.finish()
             return
 
@@ -415,5 +483,5 @@ class RallyFlow:
 
     def finish(self):
         self.log("[RALLY] finished")
-        self.set_state(RallyState.IDLE, cooldown=60)
+        self.set_state(RallyState.IDLE, cooldown=15)
         WORKFLOW_MANAGER.release(Workflow.RALLY)
