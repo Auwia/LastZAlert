@@ -1,5 +1,57 @@
 #!/usr/bin/env bash
 
+set -e
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$PROJECT_DIR"
+
+# Prevent concurrent launcher instances.
+exec 9>"$PROJECT_DIR/.launcher.lock"
+if ! flock -n 9; then
+    echo "[ERROR] LastZAlert launcher already running."
+    exit 1
+fi
+
+
+# Persistent application logging.
+export PYTHONUNBUFFERED=1
+export PYTHONFAULTHANDLER=1
+
+exec {LOG_FD}> >(
+    trap '' INT TERM HUP
+    exec python3 -u "$PROJECT_DIR/log_manager.py" "$PROJECT_DIR/logs" 9>&-
+)
+
+LOG_PID=$!
+
+exec 1>&"$LOG_FD" 2>&1
+exec {LOG_FD}>&-
+
+finish_logging() {
+    trap '' INT TERM HUP
+
+    exec 1>/dev/null 2>&1
+
+    for _ in {1..30}; do
+        kill -0 "$LOG_PID" 2>/dev/null || break
+        sleep 0.1
+    done
+
+    if kill -0 "$LOG_PID" 2>/dev/null; then
+        kill -KILL "$LOG_PID" 2>/dev/null || true
+    fi
+
+    wait "$LOG_PID" 2>/dev/null || true
+}
+
+trap finish_logging EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+echo "[LOG] Persistent logging enabled"
+echo "[LOG] Rotation: daily or 20 MB; retention: 30 days"
+
 # Recover project dependencies after Python upgrades
 if ! ./venv/bin/python -c "import requests" >/dev/null 2>&1; then
     echo "[SETUP] Python dependencies missing. Installing..."
@@ -26,11 +78,6 @@ if ! ./venv/bin/python -c "import cv2" >/dev/null 2>&1; then
     ./venv/bin/python -m pip install opencv-python-headless || exit 1
 fi
 
-
-set -e
-
-PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$PROJECT_DIR"
 
 ADB_DEVICE="${ADB_DEVICE:-}"
 
@@ -88,7 +135,7 @@ cleanup() {
     fi
     CLEANED_UP=1
 
-    trap '' INT TERM
+    trap '' INT TERM HUP
 
     echo
     echo "=== Stopping LastZAlert services ==="
@@ -108,9 +155,10 @@ cleanup() {
     echo "=== All services stopped ==="
 }
 
-trap cleanup EXIT
+trap 'cleanup; finish_logging' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 if [ ! -x "venv/bin/python" ]; then
     echo "[ERROR] Python virtual environment not found."
@@ -183,8 +231,18 @@ echo
 echo "[MONITOR] Checking port 8000..."
 
 if ss -ltn '( sport = :8000 )' | grep -q LISTEN; then
-    echo "[ERROR] Port 8000 is already in use."
-    exit 1
+    for pid in $(ss -ltnp '( sport = :8000 )' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u); do
+        if [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$PROJECT_DIR/monitor" ] &&
+           grep -azFxq 'monitor.py' "/proc/$pid/cmdline" 2>/dev/null; then
+            echo "[MONITOR] Removing previous monitor PID=$pid"
+            stop_process "$pid" "Previous monitor"
+        fi
+    done
+
+    if ss -ltn '( sport = :8000 )' | grep -q LISTEN; then
+        echo "[ERROR] Port 8000 is already in use."
+        exit 1
+    fi
 fi
 
 echo "[TOUCH] Cleaning previous AndroidTouchGrab instance..."
@@ -195,7 +253,7 @@ sleep 1
 
 echo "[TOUCH] Starting AndroidTouchGrab..."
 
-adb -s "$ADB_DEVICE" shell "$TOUCH_GRAB_REMOTE" &
+adb -s "$ADB_DEVICE" shell "$TOUCH_GRAB_REMOTE" 9>&- &
 TOUCH_GRAB_PID=$!
 
 sleep 1
@@ -213,7 +271,7 @@ echo "[MONITOR] Starting web monitor..."
 (
     cd "$PROJECT_DIR/monitor"
     exec "$PROJECT_DIR/venv/bin/python" monitor.py
-) &
+) 9>&- &
 MONITOR_PID=$!
 
 sleep 1
@@ -230,12 +288,12 @@ echo "[BOT] Starting LastZAlert..."
 echo "Press Ctrl+C to stop everything."
 echo
 
-"$PROJECT_DIR/venv/bin/python" "$PROJECT_DIR/lastz_treasure_watcher.py" &
+"$PROJECT_DIR/venv/bin/python" "$PROJECT_DIR/lastz_treasure_watcher.py" 9>&- &
 BOT_PID=$!
 
 echo "[BOT] Running PID=$BOT_PID"
 
-# Keep the monitor available even if the bot stops.
+# Stop all services when the bot exits.
 while true; do
     if ! kill -0 "$MONITOR_PID" 2>/dev/null; then
         echo "[ERROR] Monitor stopped."
@@ -249,14 +307,8 @@ while true; do
         BOT_PID=""
 
         echo "[BOT] Stopped (exit code: $BOT_EXIT_CODE)"
-        echo "[MONITOR] Still running. Press Ctrl+C to stop everything."
-        break
+        exit "$BOT_EXIT_CODE"
     fi
 
-    sleep 2
-done
-
-# Preserve monitor access after the bot exits.
-while kill -0 "$MONITOR_PID" 2>/dev/null; do
     sleep 2
 done

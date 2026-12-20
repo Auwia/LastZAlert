@@ -216,3 +216,7 @@ debug
 
 # Locally compiled Android executable
 /android_tools/arm64/lz4
+/.launcher.lock
+
+# Application logs
+/logs/
