@@ -54,7 +54,7 @@ THR_CONGR = 0.73
 
 ROI_TOKEN_AREA = (0.28, 0.72, 0.36, 0.68)
 
-TIMEOUT_TOKEN_SEC = 45.0
+TIMEOUT_TOKEN_SEC = 15.0
 TIMEOUT_CONGR_SEC = 55.0
 
 # Loop / timings
@@ -63,7 +63,7 @@ ACTION_COOLDOWN_SEC = 1.2
 
 # Quando timer <= 15 sec, spam tap
 SPAM_WHEN_REMAINING_SEC = 15
-SPAM_TAPS_PER_SECOND = 50       # frequenza desiderata in tap/s
+SPAM_TAPS_PER_SECOND = 75       # frequenza desiderata in tap/s
 SPAM_TAP_RADIUS_PX = 0          # 0 = centro esatto dell'elicottero
 SPAM_EXTRA_SECONDS = 1.0        # secondi extra dopo il countdown
 
@@ -467,14 +467,29 @@ class TreasureFlow:
         if not _HAS_TESSERACT:
             return None
         roi, _ = crop_roi(img, ROI_TIMER_TEXT)
-        # preprocessing per OCR: grayscale + threshold
-        g = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        # OCR benchmark: min BGR / 210 / 3x / no blur
+        if roi is None or roi.size == 0:
+            return None
+
+        b, g, r = cv2.split(roi)
+        g = cv2.min(cv2.min(b, g), r)
         g = cv2.resize(g, None, fx=3.0, fy=3.0, interpolation=cv2.INTER_CUBIC)
-        g = cv2.GaussianBlur(g,(3,3),0)
-        _, th = cv2.threshold(g, 150, 255, cv2.THRESH_BINARY)
+        _, th = cv2.threshold(g, 210, 255, cv2.THRESH_BINARY)
         # whitelist per ridurre rumore
         config = "--psm 7 -c tessedit_char_whitelist=0123456789:"
-        txt = pytesseract.image_to_string(th, config=config)  # type: ignore
+        ocr_started = time.perf_counter()
+        try:
+            txt = pytesseract.image_to_string(
+                th, config=config, timeout=2.0
+            )
+        except RuntimeError as exc:
+            self.log(f"[TREASURE][OCR] error: {exc}")
+            return None
+
+        self.log(
+            f"[TREASURE][PERF] OCR="
+            f"{(time.perf_counter() - ocr_started) * 1000:.1f}ms"
+        )
         self.log(f"[TREASURE-FLOW] OCR raw='{txt}'")
         sec = parse_timer_text_to_seconds(txt)
 
@@ -498,6 +513,8 @@ class TreasureFlow:
         self.start_coords = coords
         self.start_loc = loc
         self.start_hw = hw
+        self.chat_attempts = 0
+        self._treasure_start_patch = None
 
         self.record_requested = False
         self.flow_start_ts = time.time()
@@ -538,6 +555,64 @@ class TreasureFlow:
 
     def _seconds_in_state(self):
         return time.time() - self.state_enter_ts
+
+    def _match_digging_heli(self, img):
+        started = time.perf_counter()
+
+        roi, coords = crop_roi(img, ROI_HELI)
+        hint = getattr(self, "_digging_heli_hint", None)
+
+        name = None
+        score = 0.0
+        loc = None
+        hw = None
+        mode = "FULL"
+
+        if hint is not None:
+            (mx, my), (th, tw) = hint
+
+            margin = 100
+            rh, rw = roi.shape[:2]
+
+            x1 = max(0, mx - margin)
+            y1 = max(0, my - margin)
+            x2 = min(rw, mx + tw + margin)
+            y2 = min(rh, my + th + margin)
+
+            local_roi = roi[y1:y2, x1:x2]
+
+            if local_roi.size > 0:
+                try:
+                    name, score, loc, hw = match_any(
+                        local_roi, self.t_heli
+                    )
+                except cv2.error:
+                    name = None
+                    score = 0.0
+
+                if name is not None and score >= THR_HELI:
+                    loc = (loc[0] + x1, loc[1] + y1)
+                    mode = "LOCAL"
+
+        # Original ROI remains the fallback.
+        if mode == "FULL":
+            name, score, loc, hw = match_any(
+                roi, self.t_heli
+            )
+
+        if name is not None and score >= THR_HELI:
+            self._digging_heli_hint = (loc, hw)
+
+        elapsed = (time.perf_counter() - started) * 1000
+
+        if mode != getattr(self, "_digging_match_mode", None):
+            self.log(
+                f"[TREASURE][HELI-TRACK] mode={mode} "
+                f"score={score:.3f} duration={elapsed:.1f}ms"
+            )
+            self._digging_match_mode = mode
+
+        return name, score, loc, hw, coords
 
     def _get_spam_target(self):
         with self.spam_target_lock:
@@ -613,6 +688,73 @@ class TreasureFlow:
     def _mark_action(self):
         self.last_action_ts = time.time()
 
+    def _close_treasure_popup(self, img):
+        try:
+            return self._close_treasure_popup_impl(img)
+        except Exception as exc:
+            self.log(f"[TREASURE][POPUP] error: {exc}")
+            return False
+
+    def _close_treasure_popup_impl(self, img):
+        from simple_events import SIMPLE_EVENTS
+        from bot_utils import load_templates
+
+        cfg = SIMPLE_EVENTS["confirm_popup"]
+
+        if not hasattr(self, "_treasure_popup_templates"):
+            self._treasure_popup_templates = load_templates(
+                cfg["templates"]
+            )
+
+        if not self._treasure_popup_templates:
+            return False
+
+        started = time.perf_counter()
+
+        roi, _ = crop_roi(img, cfg["roi"])
+        name, score, _, _ = match_any(
+            roi, self._treasure_popup_templates
+        )
+
+        self.log(
+            f"[TREASURE][PERF] popup matching="
+            f"{(time.perf_counter() - started) * 1000:.1f}ms "
+            f"template={name} score={score:.3f}"
+        )
+
+        if name and score >= cfg["threshold"]:
+            adb_tap(50, 50)
+            self._mark_action()
+            self.log(
+                f"[TREASURE] appointment popup closed "
+                f"template={name} score={score:.3f}"
+            )
+            return True
+
+        return False
+
+    def _treasure_icon_patch(self, img):
+        if (
+            self.start_coords is None
+            or self.start_loc is None
+            or self.start_hw is None
+        ):
+            return None
+
+        x0, y0 = self.start_coords[:2]
+        tx, ty = self.start_loc
+        h, w = self.start_hw[:2]
+
+        x = x0 + tx
+        y = y0 + ty
+
+        patch = img[y:y+h, x:x+w]
+
+        if patch.size == 0 or patch.shape[:2] != (h, w):
+            return None
+
+        return patch
+
     def step(self, img):
         if self.state == FlowState.IDLE:
             return
@@ -637,10 +779,20 @@ class TreasureFlow:
         # Per ora consideriamo che dopo trigger tu sia già finito in chat o stai per finirci.
         # -------------------------
         if self.state == FlowState.GO_CHAT:
+            self._digging_heli_hint = None
+            self._digging_match_mode = None
+            if self._close_treasure_popup(img):
+                return
+
             if self.start_coords is None:
                 self.log("[TREASURE-FLOW] missing coords")
                 self._finish("flow stopped")
                 return
+
+            if self.chat_attempts == 0:
+                patch = self._treasure_icon_patch(img)
+                if patch is not None:
+                    self._treasure_start_patch = patch.copy()
 
             cx, cy = tap_match_in_fullscreen(
                 self.start_coords,
@@ -648,7 +800,11 @@ class TreasureFlow:
                 self.start_hw
             )
         
-            self.log(f"[TREASURE-FLOW] tap treasure @ {cx},{cy}")
+            self.chat_attempts += 1
+            self.log(
+                f"[TREASURE-FLOW] tap treasure @ {cx},{cy} "
+                f"attempt={self.chat_attempts}/3"
+            )
         
             time.sleep(1.2)
 
@@ -663,10 +819,16 @@ class TreasureFlow:
         # -------------------------
         if self.state == FlowState.IN_CHAT_FIND_LINK:
             # --- CHECK: siamo ancora in chat? ---
+            chat_ui_started = time.perf_counter()
             roi_chat_ui, _ = crop_roi(img, (0.0, 1.0, 0.0, 1.0))  # zona input chat
             name_ui, score_ui, loc_ui, hw_ui = match_any(
                 roi_chat_ui, self.t_chat_ui
             )
+            self.log(
+                f"[TREASURE][PERF] chat UI="
+                f"{(time.perf_counter() - chat_ui_started) * 1000:.1f}ms"
+            )
+
             self.debug_match(
                 "chat_ui", name_ui, score_ui, 0.6, loc_ui, hw_ui, img
             )
@@ -691,7 +853,12 @@ class TreasureFlow:
 
             self.log(f"[DEBUG] ROI_CHAT_LINK: x={coords[0]}, y={coords[1]}, w={roi.shape[1]}, h={roi.shape[0]}")
 
+            chat_link_started = time.perf_counter()
             name, score, loc, hw = match_any(roi, self.t_chat)
+            self.log(
+                f"[TREASURE][PERF] chat link="
+                f"{(time.perf_counter() - chat_link_started) * 1000:.1f}ms"
+            )
             self.debug_match("chat_link", name, score, THR_CHAT_LINK, loc, hw, img)
             if name:
                 self.log(f"[DEBUG] Match trovato: template={name}, score={score:.3f}, pos={loc}, dim={hw}")
@@ -708,6 +875,38 @@ class TreasureFlow:
             else:
                     self.log(f"[TREASURE-FLOW] link non ancora valido: score={score:.3f} < thr={THR_CHAT_LINK}")
 
+            if (
+                not (name and score >= THR_CHAT_LINK)
+                and not (name_ui and score_ui >= 0.6)
+                and self.chat_attempts < 3
+                and self._seconds_in_state() >= 2.0
+            ):
+                if self._close_treasure_popup(img):
+                    return
+
+                patch = self._treasure_icon_patch(img)
+                original = self._treasure_start_patch
+
+                if (
+                    patch is not None
+                    and original is not None
+                    and patch.shape == original.shape
+                    and original.std() > 1.0
+                ):
+                    retry_score = float(cv2.matchTemplate(
+                        patch, original, cv2.TM_CCOEFF_NORMED
+                    )[0, 0])
+
+                    if retry_score >= 0.90:
+                        self.log(
+                            f"[TREASURE] chat retry "
+                            f"score={retry_score:.3f} "
+                            f"next_attempt={self.chat_attempts + 1}/3"
+                        )
+
+                        self.set_state(FlowState.GO_CHAT)
+                        return
+
             cv2.imwrite("debug/treasure/debug_roi_chat_link.png", roi)
 
             return
@@ -721,8 +920,14 @@ class TreasureFlow:
                 self._finish("flow stopped")
                 return
 
+            heli_started = time.perf_counter()
             roi, coords = crop_roi(img, ROI_HELI)
             name, score, loc, hw = match_any(roi, self.t_heli)
+
+            self.log(
+                f"[TREASURE][PERF] helicopter matching="
+                f"{(time.perf_counter() - heli_started) * 1000:.1f}ms"
+            )
             self.debug_match("helicopter", name, score, THR_HELI, loc, hw, img)
             if name and score >= THR_HELI:
                 cx, cy = tap_match_in_fullscreen(coords, loc, hw)
@@ -803,7 +1008,7 @@ class TreasureFlow:
                     f"[TREASURE-FLOW] car_sleep score={sleep_score:.3f}"
                 )
 
-                if sleep_score < 0.85:
+                if sleep_score < 0.84:
                     self.log(
                         "[TREASURE-FLOW] no free cars "
                         "-> skip MARCH -> DIGGING_WAIT_TIMER"
@@ -861,10 +1066,10 @@ class TreasureFlow:
         # -------------------------
         if self.state == FlowState.DIGGING_WAIT_TIMER:
             # Elicottero presente: il workflow deve continuare.
-            roi_heli, heli_coords = crop_roi(img, ROI_HELI)
-            heli_name, heli_score, heli_loc, heli_hw = match_any(
-                roi_heli, self.t_heli
-            )
+            (
+                heli_name, heli_score,
+                heli_loc, heli_hw, heli_coords
+            ) = self._match_digging_heli(img)
 
             if heli_name is not None and heli_score >= THR_HELI:
                 self.heli_missing_ticks = 0
@@ -961,10 +1166,8 @@ class TreasureFlow:
 
             if self.spam_thread and self.spam_thread.is_alive():
 
-                roi, coords = crop_roi(img, ROI_HELI)
-
-                name, score, loc, hw = match_any(
-                    roi, self.t_heli
+                name, score, loc, hw, coords = (
+                    self._match_digging_heli(img)
                 )
 
                 if name is not None and score >= THR_HELI:
