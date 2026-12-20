@@ -193,6 +193,10 @@ def _parse_application_note(txt: str) -> Optional[int]:
         return None
 
     h, m_, s = map(int, m.group(1).split(":"))
+
+    if h > 23 or m_ > 59 or s > 59:
+        return None
+
     return int(time.time() + h * 3600 + m_ * 60 + s)
 
 def _parse_application_note_bkp(txt: str) -> Optional[int]:
@@ -217,46 +221,59 @@ def _parse_application_note_bkp(txt: str) -> Optional[int]:
 
 def _ocr_application_note_yellow(img):
     """
-    OCR specifico per:
-    'Application approved will take office in 00:xx:xx'
-    (testo giallo con glow)
+    OCR of the countdown in the yellow application note.
     """
     if img is None or img.size == 0:
         return ""
 
     try:
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        h, w = img.shape[:2]
 
-        lower_yellow = (15, 80, 120)
-        upper_yellow = (40, 255, 255)
-        mask = cv2.inRange(hsv, lower_yellow, upper_yellow)
+        # Isolate the countdown from the surrounding text.
+        timer = img[
+            int(h * 0.59):int(h * 0.75),
+            int(w * 0.60):int(w * 0.86)
+        ]
 
-        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+        if timer.size == 0:
+            return ""
+
+        hsv = cv2.cvtColor(timer, cv2.COLOR_BGR2HSV)
+
+        mask = cv2.inRange(
+            hsv,
+            (15, 80, 120),
+            (40, 255, 255)
+        )
 
         mask = cv2.bitwise_not(mask)
 
         mask = cv2.resize(
             mask,
             None,
-            fx=2,
-            fy=2,
+            fx=3,
+            fy=3,
             interpolation=cv2.INTER_CUBIC
         )
 
-        # protezione extra: evita crash su immagini/segmenti troppo piccoli
-        if mask is None or mask.size == 0:
-            return ""
-
-        h, w = mask.shape[:2]
-        if h < 10 or w < 10:
-            return ""
+        mask = cv2.copyMakeBorder(
+            mask,
+            15, 15, 15, 15,
+            cv2.BORDER_CONSTANT,
+            value=255
+        )
 
         config = "--psm 7 -c tessedit_char_whitelist=0123456789:"
-        return pytesseract.image_to_string(mask, config=config)
+
+        return pytesseract.image_to_string(
+            mask,
+            config=config,
+            timeout=2
+        )
 
     except Exception:
         return ""
+
 
 def _ocr_application_note(img):
     if img is None or img.size == 0:
@@ -1256,7 +1273,7 @@ class MinistryFlow:
 
             # Same common checks used by the other ministries.
             if (
-                self._is_current_officer(img)
+                self._handle_current_officer(img)
                 or self._application_note_visible(img)
                 or self._already_applied(img)
             ):
@@ -1344,7 +1361,7 @@ class MinistryFlow:
                 cv2.imwrite("debug/ministry/ministry_full.png", img)
 
             if (
-                self._is_current_officer(img)
+                self._handle_current_officer(img)
                 or self._application_note_visible(img)
                 or self._already_applied(img)
             ):
@@ -1484,7 +1501,7 @@ class MinistryFlow:
                 )
 
             if (
-                self._is_current_officer(img)
+                self._handle_current_officer(img)
                 or self._application_note_visible(img)
                 or self._already_applied(img)
             ):
@@ -1735,8 +1752,10 @@ class MinistryFlow:
                 if roi is None or roi.size == 0:
                     return
     
-                if DEBUG:
-                    cv2.imwrite("debug/ministry/roi_application_note.png", roi)
+                cv2.imwrite(
+                    f"debug/ministry/roi_application_note_{time.strftime('%Y%m%d_%H%M%S')}.png",
+                    roi
+                )
     
                 txt = _ocr_application_note_yellow(roi)
                 self.log(f"[MINISTRY][OCR NOTE] {repr(txt)}")

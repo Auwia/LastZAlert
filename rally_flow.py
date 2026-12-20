@@ -74,8 +74,8 @@ STATE_TIMEOUTS = {
     RallyState.OPEN_RALLY: 10,
     RallyState.WAIT_LIST: 12,
     RallyState.CLICK_ADD: 8,
-    RallyState.CLICK_MARCH: 18,
-    RallyState.CONFIRM: 5,
+    RallyState.CLICK_MARCH: 6,
+    RallyState.CONFIRM: 2,
 }
 
 def match_any_multiscale(roi_img, templates, scales):
@@ -196,7 +196,8 @@ class RallyFlow:
         # when a template is not found.
         timeout = STATE_TIMEOUTS.get(self.state)
         if timeout is not None and now - self.state_started_at > timeout:
-            self.log(f"[RALLY] timeout in state {self.state.name}")
+            if self.state != RallyState.CONFIRM:
+                self.log(f"[RALLY] timeout in state {self.state.name}")
 
             self.finish()
             return
@@ -368,7 +369,7 @@ class RallyFlow:
                 self._tap_frac(img, self.pending_add_tap, "add")
                 self.pending_add_tap = None
                 self.log("[RALLY] join rally")
-                self.set_state(RallyState.CLICK_MARCH, cooldown=8)
+                self.set_state(RallyState.CLICK_MARCH, cooldown=1)
                 return
 
             name, score, loc, hw = match_any(img, self.add_templates)
@@ -376,7 +377,7 @@ class RallyFlow:
             if score >= ADD_THRESHOLD:
                 tap_match_in_fullscreen((0, 0, img.shape[1], img.shape[0]), loc, hw)
                 self.log(f"[RALLY] join rally template={name} score={score:.3f}")
-                self.set_state(RallyState.CLICK_MARCH, cooldown=8)
+                self.set_state(RallyState.CLICK_MARCH, cooldown=1)
                 return
 
             self.log(f"[RALLY] add not found score={score:.3f} -> exit")
@@ -392,11 +393,9 @@ class RallyFlow:
             if score >= MARCH_THRESHOLD:
                 tap_match_in_fullscreen((0, 0, img.shape[1], img.shape[0]), loc, hw)
                 self.log("[RALLY] march clicked")
-                self.set_state(RallyState.CONFIRM, cooldown=2)
+                self.set_state(RallyState.CONFIRM, cooldown=0.5)
                 return
 
-            self.log(f"[RALLY] march not clickable or disabled (score={score:.3f}) → exit")
-            self.finish()
             return
 
         # -----------------------------------------
