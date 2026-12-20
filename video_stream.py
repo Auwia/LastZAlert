@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 import secrets
+import struct
 
 import av
 
@@ -45,6 +46,8 @@ class VideoStream:
 
         self.connected = False
         self.sock = None
+        self.control_sock = None
+        self.gesture_lock = threading.Lock()
 
     def start(self):
         if self.thread and self.thread.is_alive():
@@ -104,6 +107,120 @@ class VideoStream:
                 "age": age,
             }
 
+    def hold_with_taps(
+        self, blue, yellow, taps, interval, width, height
+    ):
+        from donation_settings import (
+            validate_donation_settings,
+            FIRST_DELAY,
+            TAP_DURATION,
+            HOLD_DURATION,
+        )
+
+        validate_donation_settings(taps, interval)
+
+        with self.gesture_lock:
+            with self.lock:
+                control = self.control_sock
+
+                if (
+                    not self.connected
+                    or control is None
+                    or self.frame is None
+                    or self.stop_event.is_set()
+                    or self.frame.shape[:2] != (height, width)
+                ):
+                    return False
+
+            for x, y in (blue, yellow):
+                if not (0 <= x < width and 0 <= y < height):
+                    return False
+
+            if blue == yellow:
+                return False
+
+            def send(action, pointer, position):
+                x, y = position
+
+                packet = struct.pack(
+                    ">BBQiiHHHII",
+                    2, action, pointer,
+                    x, y,
+                    width, height,
+                    65535 if action == 0 else 0,
+                    0, 0
+                )
+
+                control.sendall(packet)
+
+            blue_down = False
+            yellow_down = False
+            completed = 0
+
+            try:
+                started = time.monotonic()
+                deadline = started + HOLD_DURATION
+
+                blue_down = True
+                send(0, 0, blue)
+
+                self.log(
+                    f"[DONATION-TOUCH] BLUE DOWN @ {blue}"
+                )
+
+                time.sleep(FIRST_DELAY)
+
+                for i in range(taps):
+                    if (
+                        self.stop_event.is_set()
+                        or time.monotonic() + TAP_DURATION >= deadline
+                    ):
+                        break
+
+                    yellow_down = True
+                    send(0, 1, yellow)
+                    time.sleep(TAP_DURATION)
+                    send(1, 1, yellow)
+                    yellow_down = False
+
+                    completed += 1
+
+                    self.log(
+                        f"[DONATION-TOUCH] YELLOW "
+                        f"{completed}/{taps} @ {yellow}"
+                    )
+
+                    if i + 1 < taps:
+                        time.sleep(interval)
+
+                self.stop_event.wait(
+                    max(0, deadline - time.monotonic())
+                )
+
+                send(1, 0, blue)
+                blue_down = False
+
+                self.log(
+                    f"[DONATION-TOUCH] BLUE UP "
+                    f"duration={time.monotonic() - started:.2f}s "
+                    f"yellow_sent={completed}/{taps}"
+                )
+
+                return True
+
+            finally:
+                if yellow_down:
+                    try:
+                        send(1, 1, yellow)
+                    except OSError:
+                        pass
+
+                if blue_down:
+                    try:
+                        send(1, 0, blue)
+                    except OSError:
+                        pass
+
     def _invalidate(self):
         with self.lock:
             self.connected = False
@@ -129,6 +246,7 @@ class VideoStream:
     def _session(self):
         server = None
         sock = None
+        control = None
         port = None
 
         scid = f"{secrets.randbelow(0x7fffffff) + 1:08x}"
@@ -172,7 +290,8 @@ class VideoStream:
                     "log_level=debug",
                     "tunnel_forward=true",
                     "audio=false",
-                    "control=false",
+                    "control=true",
+                    "clipboard_autosync=false",
                     "video_codec=h264",
                     f"video_encoder={self.encoder}",
                     f"video_bit_rate={self.bitrate}",
@@ -240,6 +359,18 @@ class VideoStream:
             if self.stop_event.is_set():
                 return
 
+            control = socket.create_connection(
+                ("127.0.0.1", port),
+                timeout=5
+            )
+
+            control.settimeout(2)
+
+            with self.lock:
+                self.control_sock = control
+
+            self.log("[VIDEO] multitouch control connected")
+
             sock.settimeout(10)
 
             decoder = av.CodecContext.create("h264", "r")
@@ -281,6 +412,10 @@ class VideoStream:
 
             with self.lock:
                 self.sock = None
+                self.control_sock = None
+
+            if control:
+                control.close()
 
             if sock:
                 sock.close()

@@ -18,6 +18,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from donation_settings import (
+    read_donation_settings,
+    write_donation_settings,
+)
+
 from flow_control import (
     FLOW_NAMES,
     MINISTRY_NAMES,
@@ -779,6 +784,30 @@ HTML = """<!doctype html>
             <input id="donationSwitch" type="checkbox"
                    onchange="confirmFlowChange('donation', this)">
           </label>
+
+          <div style="padding:8px">
+            <label>
+              Yellow taps
+              <input id="donationYellowTaps"
+                     type="number" min="0" max="20" step="1"
+                     value="2" style="width:65px"
+                     oninput="donationSettingsDirty = true">
+            </label>
+
+            <label>
+              Interval (s)
+              <input id="donationYellowInterval"
+                     type="number" min="0.1" max="6" step="0.1"
+                     value="2" style="width:65px"
+                     oninput="donationSettingsDirty = true">
+            </label>
+
+            <button id="donationSettingsBtn"
+                    onclick="saveDonationSettings()">
+              Save
+            </button>
+          </div>
+
 
           <label class="flow-switch">
             <span>MINISTRY</span>
@@ -1735,6 +1764,14 @@ HTML = """<!doctype html>
           researchSelect.value = data.research_flow_mode;
         }
 
+        if (data.donation_settings && !donationSettingsDirty) {
+          document.getElementById("donationYellowTaps").value =
+            data.donation_settings.yellow_taps;
+
+          document.getElementById("donationYellowInterval").value =
+            data.donation_settings.yellow_interval;
+        }
+
         if (data.heal_batch !== undefined && data.heal_batch !== null) {
           healBatchInput.value = data.heal_batch;
         }
@@ -1907,6 +1944,54 @@ HTML = """<!doctype html>
         setStatus("Errore chiamata comando", "err");
       } finally {
         homeBtn.disabled = false;
+      }
+    }
+
+    let donationSettingsDirty = false;
+
+    async function saveDonationSettings() {
+      const taps = document.getElementById("donationYellowTaps");
+      const interval = document.getElementById("donationYellowInterval");
+      const btn = document.getElementById("donationSettingsBtn");
+
+      if (taps.value === "" || interval.value === "") {
+        setStatus("Invalid donation settings", "err");
+        return;
+      }
+
+      btn.disabled = true;
+      taps.disabled = true;
+      interval.disabled = true;
+
+      try {
+        const response = await fetch("/action/set-donation-settings", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            yellow_taps: Number(taps.value),
+            yellow_interval: Number(interval.value)
+          })
+        });
+
+        const data = await response.json();
+
+        if (!data.ok) {
+          setStatus(data.error || "Donation settings error", "err");
+          return;
+        }
+
+        taps.value = data.settings.yellow_taps;
+        interval.value = data.settings.yellow_interval;
+        donationSettingsDirty = false;
+
+        setStatus("Donation settings saved", "ok");
+
+      } catch (error) {
+        setStatus("Donation settings error", "err");
+      } finally {
+        btn.disabled = false;
+        taps.disabled = false;
+        interval.disabled = false;
       }
     }
 
@@ -2712,6 +2797,7 @@ class Handler(BaseHTTPRequestHandler):
                 "icon_template_path": str(ICON_TEMPLATE_PATH),
                 "heal_batch_path": str(HEAL_BATCH_PATH),
                 "heal_batch": read_heal_batch(),
+            "donation_settings": read_donation_settings(),
                 "flows": get_all_flow_states(),
                 "ministries": get_all_ministry_states(),
                 "rally_monsters": get_all_rally_monster_states(),
@@ -2740,6 +2826,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/action/set-touch-grab":
             return self.handle_set_touch_grab()
+
+        if self.path == "/action/set-donation-settings":
+            return self.handle_set_donation_settings()
 
         if self.path == "/action/set-heal-batch":
             return self.handle_set_heal_batch()
@@ -3025,6 +3114,34 @@ class Handler(BaseHTTPRequestHandler):
 
         finally:
             ACTION_LOCK.release()
+
+    def handle_set_donation_settings(self):
+        try:
+            payload = json.loads(
+                self.read_request_body().decode("utf-8")
+            )
+
+            settings = write_donation_settings(
+                payload["yellow_taps"],
+                payload["yellow_interval"]
+            )
+
+            return json_response(self, 200, {
+                "ok": True,
+                "settings": settings,
+            })
+
+        except (ValueError, TypeError, KeyError) as exc:
+            return json_response(self, 400, {
+                "ok": False,
+                "error": str(exc),
+            })
+
+        except OSError as exc:
+            return json_response(self, 500, {
+                "ok": False,
+                "error": str(exc),
+            })
 
     def handle_set_heal_batch(self):
         try:

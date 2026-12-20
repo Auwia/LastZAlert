@@ -1884,7 +1884,10 @@ def load_runtime_templates() -> None:
 
 def init_flows():
     flows["bounty"] = BountyFlow(log_event)
-    flows["donation"] = DonationFlow(log_event)
+    flows["donation"] = DonationFlow(
+        log_event,
+        get_video_stream=lambda: _video_stream
+    )
     flows["ministry"] = MinistryFlow(
         log_fn=log_event,
         screenshot_ctx={"path": SCREENSHOT_PATH, "lock": SCREENSHOT_LOCK, "load_image": load_latest_frame},

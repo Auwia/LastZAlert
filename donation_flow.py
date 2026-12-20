@@ -8,6 +8,7 @@ import pytesseract
 from enum import Enum
 from typing import Optional
 
+from donation_settings import read_donation_settings
 from workflow_manager import Workflow, WORKFLOW_MANAGER
 from bot_utils import load_image, crop_roi, load_templates, match_any, adb_tap, adb_long_press
 
@@ -101,6 +102,7 @@ def _load_donation_templates():
         "alliance_button": pick("donation/alliance_button.png", "alliance_button.png"),
         "recommended":     pick("donation/recommended.png",     "recommended.png"),
         "donate_button":   pick("donation/donate_button.png",   "donate_button.png"),
+        "donate_yellow": load_templates("donation/donate_yellow.png"),
     }
 
 # ============================================================
@@ -164,8 +166,9 @@ class DonationFlow:
                 )
             )
 
-    def __init__(self, log_fn=print):
+    def __init__(self, log_fn=print, get_video_stream=None):
         self.log = log_fn
+        self.get_video_stream = get_video_stream
         self.state = DonationState.IDLE
         self.last_action_ts = 0.0
         self.attempts_left = 0
@@ -414,7 +417,67 @@ class DonationFlow:
         
                 self.log(f"[DONATION-FLOW] HOLD donate for {DONATION_HOLD_MS} ms")
         
-                adb_long_press(cx, cy, DONATION_HOLD_MS)
+                settings = read_donation_settings()
+
+                taps = settings["yellow_taps"]
+                interval = settings["yellow_interval"]
+                handled = False
+
+                if taps > 0 and self.templates["donate_yellow"]:
+                    yn, ys, yl, yh = match_any(
+                        img, self.templates["donate_yellow"]
+                    )
+
+                    if yn and ys >= THR:
+                        yx = yl[0] + yh[1] // 2
+                        yy = yl[1] + yh[0] // 2
+
+                        # Reject overlapping blue/yellow matches.
+                        separate = (
+                            loc[0] + hw[1] <= yl[0]
+                            or yl[0] + yh[1] <= loc[0]
+                            or loc[1] + hw[0] <= yl[1]
+                            or yl[1] + yh[0] <= loc[1]
+                        )
+
+                        stream = (
+                            self.get_video_stream()
+                            if self.get_video_stream is not None
+                            else None
+                        )
+
+                        if separate and stream is not None:
+                            self.log(
+                                f"[DONATION-FLOW] yellow matched "
+                                f"score={ys:.3f} @ {yx},{yy} "
+                                f"taps={taps} interval={interval}s"
+                            )
+
+                            try:
+                                handled = stream.hold_with_taps(
+                                    (cx, cy),
+                                    (yx, yy),
+                                    taps,
+                                    interval,
+                                    img.shape[1],
+                                    img.shape[0]
+                                )
+                            except Exception as exc:
+                                # Do not repeat a possibly partial gesture.
+                                handled = True
+                                self.log(
+                                    f"[DONATION-FLOW] multitouch error: "
+                                    f"{exc}; no automatic retry"
+                                )
+
+                if not handled:
+                    if taps:
+                        self.log(
+                            "[DONATION-FLOW] multitouch unavailable "
+                            "or yellow not recognized -> BLUE only"
+                        )
+
+                    adb_long_press(cx, cy, DONATION_HOLD_MS)
         
                 self.attempts_left = 0
                 time.sleep(0.5)
