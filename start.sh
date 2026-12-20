@@ -100,6 +100,8 @@ TOUCH_GRAB_REMOTE="/data/local/tmp/touch_grab"
 
 MONITOR_PID=""
 TOUCH_GRAB_PID=""
+TOUCH_GRAB_MANAGED=0
+TOUCH_GRAB_CONFIG="$PROJECT_DIR/touch_grab_enabled.txt"
 BOT_PID=""
 CLEANED_UP=0
 
@@ -143,7 +145,7 @@ cleanup() {
     stop_process "$BOT_PID" "Bot"
     stop_process "$MONITOR_PID" "Monitor"
 
-    if [ -n "$TOUCH_GRAB_PID" ]; then
+    if [ "$TOUCH_GRAB_MANAGED" -eq 1 ]; then
         echo "[STOP] Releasing Android input device..."
         timeout 5s adb -s "$ADB_DEVICE" shell \
             "pkill -INT touch_grab 2>/dev/null || pkill touch_grab 2>/dev/null || true" \
@@ -245,25 +247,41 @@ if ss -ltn '( sport = :8000 )' | grep -q LISTEN; then
     fi
 fi
 
+TOUCH_GRAB_MANAGED=1
+
 echo "[TOUCH] Cleaning previous AndroidTouchGrab instance..."
 
 adb -s "$ADB_DEVICE" shell     "pkill -INT touch_grab 2>/dev/null || pkill touch_grab 2>/dev/null || true"     >/dev/null 2>&1 || true
 
 sleep 1
 
-echo "[TOUCH] Starting AndroidTouchGrab..."
+TOUCH_GRAB_ENABLED=1
 
-adb -s "$ADB_DEVICE" shell "$TOUCH_GRAB_REMOTE" 9>&- &
-TOUCH_GRAB_PID=$!
-
-sleep 1
-
-if ! kill -0 "$TOUCH_GRAB_PID" 2>/dev/null; then
-    echo "[ERROR] AndroidTouchGrab failed to start."
-    exit 1
+if [ -f "$TOUCH_GRAB_CONFIG" ]; then
+    TOUCH_GRAB_ENABLED="$(cat "$TOUCH_GRAB_CONFIG")"
 fi
 
-echo "[TOUCH] AndroidTouchGrab running."
+if [ "$TOUCH_GRAB_ENABLED" = "0" ]; then
+
+    echo "[TOUCH] Disabled by saved configuration."
+
+else
+
+    echo "[TOUCH] Starting AndroidTouchGrab..."
+
+    adb -s "$ADB_DEVICE" shell "$TOUCH_GRAB_REMOTE" 9>&- &
+    TOUCH_GRAB_PID=$!
+
+    sleep 1
+
+    if ! kill -0 "$TOUCH_GRAB_PID" 2>/dev/null; then
+        echo "[ERROR] AndroidTouchGrab failed to start."
+        exit 1
+    fi
+
+    echo "[TOUCH] AndroidTouchGrab running."
+
+fi
 
 echo
 echo "[MONITOR] Starting web monitor..."

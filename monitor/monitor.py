@@ -2707,6 +2707,27 @@ def calibra_bottom_right():
 
 # --- AndroidTouchGrab: gestione touchscreen fisico via ADB ---
 TOUCH_GRAB_REMOTE = "/data/local/tmp/touch_grab"
+TOUCH_GRAB_CONFIG = BASE_DIR / "touch_grab_enabled.txt"
+
+
+def save_touch_grab_preference(enabled):
+    import tempfile
+
+    fd, temporary = tempfile.mkstemp(
+        dir=TOUCH_GRAB_CONFIG.parent,
+        prefix=".touch_grab_"
+    )
+
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("1\n" if enabled else "0\n")
+
+        os.replace(temporary, TOUCH_GRAB_CONFIG)
+
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
 
 def touch_grab_adb():
     from config import ADB_DEVICE
@@ -2903,6 +2924,7 @@ class Handler(BaseHTTPRequestHandler):
             })
         try:
             actual = set_touch_grab(enabled)
+            save_touch_grab_preference(enabled)
             return json_response(self, 200, {"ok": True, "enabled": actual})
         except Exception as exc:
             return json_response(self, 500, {"ok": False, "error": str(exc)})
