@@ -220,3 +220,6 @@ debug
 
 # Application logs
 /logs/
+
+# Research template backups
+/research/backup/
