@@ -189,6 +189,20 @@ _last_donation_main_trigger = 0.0
 _last_research_main_trigger = 0.0
 _frame_counter = 0
 
+CAPTURE_MODE = os.environ.get(
+    "LASTZ_CAPTURE_MODE", "stream"
+).lower()
+
+_video_stream = None
+_video_last_id = 0
+_video_capture_source = None
+_video_missing_since = None
+_video_retry_after = 0.0
+
+VIDEO_FAILURE_TIMEOUT = 5.0
+VIDEO_RETRY_COOLDOWN = 30.0
+
+
 _perf_tick_stats = {}
 
 _simple_event_templates = {}
@@ -585,7 +599,314 @@ def take_screenshot(path: str) -> bool:
         print("[SCREENSHOT] exception:", exc)
         return False
 
+# Latest frame cache and asynchronous monitor publisher.
+ASYNC_STREAM_PNG = os.environ.get("LASTZ_ASYNC_PNG", "1") == "1"
+
+_ram_frame = None
+_ram_frame_ts = 0.0
+_ram_frame_lock = threading.Lock()
+
+_png_condition = threading.Condition()
+_png_pending = None
+_png_thread = None
+_png_stop = False
+_png_generation = 0
+
+
+def cache_frame(img):
+    global _ram_frame, _ram_frame_ts
+
+    with _ram_frame_lock:
+        _ram_frame = img.copy()
+        _ram_frame_ts = time.monotonic()
+
+
+def load_latest_frame(path=None):
+    if ENABLE_SCREENSHOT_DRIVEN_ENGINE:
+        with _ram_frame_lock:
+            if (
+                _ram_frame is not None
+                and time.monotonic() - _ram_frame_ts <= 3.0
+            ):
+                return _ram_frame.copy()
+        return None
+
+    return load_image(path or SCREENSHOT_PATH)
+
+
+def png_publisher():
+    global _png_pending
+
+    tmp_path = SCREENSHOT_PATH + ".async.tmp"
+
+    log_event("[PNG] asynchronous publisher started")
+
+    while True:
+        with _png_condition:
+            _png_condition.wait_for(
+                lambda: _png_pending is not None or _png_stop
+            )
+
+            if _png_stop:
+                return
+
+            img, generation = _png_pending
+            _png_pending = None
+
+        started = time.perf_counter()
+
+        try:
+            ok, png = cv2.imencode(
+                ".png",
+                img,
+                [cv2.IMWRITE_PNG_COMPRESSION, 1],
+            )
+
+            if not ok:
+                raise RuntimeError("PNG encoding failed")
+
+            with open(tmp_path, "wb") as f:
+                f.write(png.tobytes())
+
+            with _png_condition:
+                if generation == _png_generation and not _png_stop:
+                    with SCREENSHOT_LOCK:
+                        os.replace(tmp_path, SCREENSHOT_PATH)
+
+            elapsed = (time.perf_counter() - started) * 1000
+
+
+        except Exception as exc:
+            log_event(f"[PNG][ASYNC] error: {exc}")
+
+        finally:
+            try:
+                os.remove(tmp_path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                log_event(f"[PNG] cleanup error: {exc}")
+
+
+def publish_frame_async(img):
+    global _png_pending, _png_thread
+
+    with _png_condition:
+        if _png_stop:
+            return
+
+        if _png_thread is None or not _png_thread.is_alive():
+            _png_thread = threading.Thread(
+                target=png_publisher,
+                name="png-publisher",
+                daemon=True,
+            )
+            _png_thread.start()
+
+        # Replace pending frame instead of building a queue.
+        _png_pending = (img.copy(), _png_generation)
+        _png_condition.notify()
+
+
+def invalidate_png_publisher():
+    global _png_pending, _png_generation
+
+    with _png_condition:
+        _png_generation += 1
+        _png_pending = None
+
+
+def stop_png_publisher():
+    global _png_stop, _png_pending
+
+    with _png_condition:
+        _png_stop = True
+        _png_pending = None
+        _png_condition.notify_all()
+
+    if _png_thread is not None:
+        _png_thread.join(timeout=3.0)
+
+
 def capture_fresh_frame():
+    global _video_stream, _video_last_id
+    global _video_capture_source
+    global _video_missing_since, _video_retry_after
+    global SCREENSHOT_ERROR_COUNT, _frame_counter
+
+    if (
+        CAPTURE_MODE == "stream"
+        and time.monotonic() >= _video_retry_after
+    ):
+        try:
+            if _video_stream is None:
+                from video_stream import VideoStream
+
+                _video_stream = VideoStream(
+                    serial=os.environ.get("ADB_DEVICE") or ADB_DEVICE,
+                    log_fn=log_event,
+                )
+
+                _video_stream.start()
+
+            capture_started = time.perf_counter()
+            deadline = time.monotonic() + 0.5
+
+            if _video_last_id == 0:
+                deadline = time.monotonic() + 20
+
+            result = None
+
+            while time.monotonic() < deadline:
+                result = _video_stream.latest(
+                    max_age=0.5,
+                    after_id=_video_last_id,
+                )
+
+                if result is not None:
+                    break
+
+                time.sleep(0.02)
+
+            if result is None:
+                now = time.monotonic()
+
+                if _video_missing_since is None:
+                    _video_missing_since = now
+
+                missing = now - _video_missing_since
+
+                if (
+                    _video_last_id != 0
+                    and missing < VIDEO_FAILURE_TIMEOUT
+                ):
+                    return None
+
+                status = _video_stream.status()
+
+                if status["connected"] and _video_last_id != 0 and missing < 30:
+                    if _video_capture_source != "lz4-probe":
+                        log_event(
+                            "[VIDEO] No fresh frame; "
+                            "keeping H264 connected, probing LZ4"
+                        )
+                        _video_capture_source = "lz4-probe"
+
+                    invalidate_png_publisher()
+                    img = capture_lz4_frame()
+
+                    if img is not None:
+                        cache_frame(img)
+
+                    return img
+
+                log_event(
+                    f"[VIDEO] fallback: no fresh frame; "
+                    f"missing={missing:.2f}s "
+                    f"status={status}"
+                )
+
+            if result is not None:
+                _video_missing_since = None
+                img, frame_id, age = result
+
+                if img.shape[:2] != (2408, 1080):
+                    raise ValueError(
+                        f"Unexpected stream resolution: {img.shape}"
+                    )
+
+                frame_wait_ms = (
+                    time.perf_counter() - capture_started
+                ) * 1000
+
+                cache_started = time.perf_counter()
+                cache_frame(img)
+
+                if ASYNC_STREAM_PNG:
+                    publish_frame_async(img)
+
+                    cache_ms = (
+                        time.perf_counter() - cache_started
+                    ) * 1000
+
+                else:
+                    png_started = time.perf_counter()
+
+                    ok, png = cv2.imencode(
+                        ".png",
+                        img,
+                        [cv2.IMWRITE_PNG_COMPRESSION, 1],
+                    )
+
+                    if not ok:
+                        raise RuntimeError("Stream PNG encoding failed")
+
+                    tmp_path = SCREENSHOT_PATH + ".stream.tmp"
+
+                    with open(tmp_path, "wb") as f:
+                        f.write(png.tobytes())
+
+                    with SCREENSHOT_LOCK:
+                        os.replace(tmp_path, SCREENSHOT_PATH)
+
+                    png_ms = (
+                        time.perf_counter() - png_started
+                    ) * 1000
+
+                    if frame_wait_ms > 500 or png_ms > 500:
+                        log_event(
+                            f"[CAPTURE][PERF] "
+                            f"wait={frame_wait_ms:.1f}ms "
+                            f"png_write={png_ms:.1f}ms "
+                            f"decoded_age={age * 1000:.1f}ms"
+                        )
+
+                _video_last_id = frame_id
+                _frame_counter += 1
+                SCREENSHOT_ERROR_COUNT = 0
+
+                if _video_capture_source != "stream":
+                    log_event("[CAPTURE] H264 STREAM active")
+                    _video_capture_source = "stream"
+
+                return img
+
+        except Exception as exc:
+            log_event(f"[VIDEO] capture error: {exc}")
+
+    if _video_stream is not None:
+        log_event("[VIDEO] stopping stream before fallback")
+
+        if not _video_stream.stop():
+            log_event("[VIDEO] stream still stopping")
+            return None
+
+        _video_stream = None
+        _video_last_id = 0
+        _video_missing_since = None
+        _video_retry_after = (
+            time.monotonic() + VIDEO_RETRY_COOLDOWN
+        )
+
+        log_event(
+            f"[VIDEO] retry in {VIDEO_RETRY_COOLDOWN:.0f}s"
+        )
+
+    if _video_capture_source != "lz4":
+        log_event("[CAPTURE] LZ4/RAW active")
+        _video_capture_source = "lz4"
+
+    invalidate_png_publisher()
+
+    img = capture_lz4_frame()
+
+    if img is not None:
+        cache_frame(img)
+
+    return img
+
+
+def capture_lz4_frame():
     """
     Modalità screenshot-driven.
 
@@ -817,8 +1138,7 @@ def treasure_detect_tick(stop_evt: threading.Event, img=None) -> None:
     _last_treasure_scan_ts = now_scan
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
 
     if img is None:
         return
@@ -873,16 +1193,14 @@ def treasure_flow_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
 
     if img is not None:
         flow.step(img)
 
 def heal_tick(heal_flow: HealFlow, img=None) -> None:
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -914,8 +1232,7 @@ def bounty_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -928,8 +1245,7 @@ def donation_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -941,8 +1257,7 @@ def ministry_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -954,8 +1269,7 @@ def forziere_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1005,8 +1319,7 @@ def hero_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1018,8 +1331,7 @@ def research_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1031,8 +1343,7 @@ def rally_tick(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1059,13 +1370,11 @@ def simple_event_watcher_tick(stop_evt: threading.Event, img=None) -> bool:
         executed = list(scan["executed"])
         elapsed = time.monotonic() - scan["started"]
 
-        log_event(
-            f"[SIMPLE EVENTS] END reason={reason} "
-            f"checked={scan['index']}/{len(scan['events'])} "
-            f"executed={len(executed)} "
-            f"events={executed} "
-            f"duration={elapsed:.1f}s"
-        )
+        if reason != "completed":
+            log_event(
+                f"[SIMPLE EVENTS] interrupted reason={reason} "
+                f"duration={elapsed:.1f}s"
+            )
 
         scan["active"] = False
         scan["events"] = []
@@ -1078,7 +1387,6 @@ def simple_event_watcher_tick(stop_evt: threading.Event, img=None) -> bool:
 
         WORKFLOW_MANAGER.release(Workflow.GENERIC)
 
-        log_event("[SIMPLE EVENTS] GENERIC released")
 
         return bool(executed)
 
@@ -1122,9 +1430,6 @@ def simple_event_watcher_tick(stop_evt: threading.Event, img=None) -> bool:
         scan["wait_frame"] = None
         scan["wait_mtime"] = None
 
-        log_event(
-            f"[SIMPLE EVENTS] START total={len(scan['events'])}"
-        )
 
     # --------------------------------------------------------
     # CONTINUE SCAN
@@ -1169,8 +1474,7 @@ def simple_event_watcher_tick(stop_evt: threading.Event, img=None) -> bool:
 
         # Use the image already provided by the engine.
         if img is None:
-            with SCREENSHOT_LOCK:
-                img = load_image(SCREENSHOT_PATH)
+            img = load_latest_frame(SCREENSHOT_PATH)
 
         if img is None:
             return False
@@ -1276,20 +1580,16 @@ def simple_event_watcher_tick(stop_evt: threading.Event, img=None) -> bool:
             # Wait for the next screenshot from the existing engine.
             scan["wait_frame"] = _frame_counter
 
-            try:
-                scan["wait_mtime"] = (
-                    os.stat(SCREENSHOT_PATH).st_mtime_ns
-                )
-            except OSError:
-                scan["wait_mtime"] = 0
+            if not ENABLE_SCREENSHOT_DRIVEN_ENGINE:
+                try:
+                    scan["wait_mtime"] = (
+                        os.stat(SCREENSHOT_PATH).st_mtime_ns
+                    )
+                except OSError:
+                    scan["wait_mtime"] = 0
 
             scan["wait_started"] = time.monotonic()
 
-            log_event(
-                f"[SIMPLE EVENTS] WAIT NEXT FRAME "
-                f"after={ev_name} "
-                f"remaining={len(scan['events']) - scan['index']}"
-            )
 
             return True
 
@@ -1320,8 +1620,7 @@ def hq_upgrade_watcher_tick(stop_evt: threading.Event, img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     
     if img is None:
         return
@@ -1428,7 +1727,7 @@ def officer_icon_visible(img) -> bool:
         MINISTRY_BLOCKER_TEMPLATES
     )
 
-    top_name, top_score, _, _, top_scale = match_any_multiscale(
+    top_name, top_score, _, _ = match_any(
         roi_top,
         MINISTRY_BLOCKER_TEMPLATES
     )
@@ -1437,7 +1736,7 @@ def officer_icon_visible(img) -> bool:
         best_name = top_name
         best_score = top_score
         best_source = "TOP"
-        best_scale = top_scale
+        best_scale = 1.0
     else:
         best_name = left_name
         best_score = left_score
@@ -1588,7 +1887,7 @@ def init_flows():
     flows["donation"] = DonationFlow(log_event)
     flows["ministry"] = MinistryFlow(
         log_fn=log_event,
-        screenshot_ctx={"path": SCREENSHOT_PATH, "lock": SCREENSHOT_LOCK, "load_image": load_image},
+        screenshot_ctx={"path": SCREENSHOT_PATH, "lock": SCREENSHOT_LOCK, "load_image": load_latest_frame},
     )
     flows["forziere"] = ForziereFlow(log_event)
     flows["hero"] = HeroFlow(
@@ -1625,8 +1924,7 @@ def maybe_trigger_bounty(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1663,9 +1961,13 @@ def maybe_trigger_donation() -> None:
 
 
 _ministry_blocker_absent_count = 0
+_ministry_blocker_last_check = 0.0
+MINISTRY_BLOCKER_CHECK_INTERVAL = 60
 
 
 def maybe_trigger_ministry(img=None) -> None:
+    global _ministry_blocker_absent_count
+    global _ministry_blocker_last_check
     if not is_flow_enabled("ministry"):
         return
     flow = flows.get("ministry")
@@ -1677,12 +1979,16 @@ def maybe_trigger_ministry(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
-    global _ministry_blocker_absent_count
+    now = time.monotonic()
+
+    if now - _ministry_blocker_last_check < MINISTRY_BLOCKER_CHECK_INTERVAL:
+        return
+
+    _ministry_blocker_last_check = now
 
     blocker_visible = officer_icon_visible(img)
 
@@ -1720,8 +2026,7 @@ def maybe_trigger_forziere(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -1769,8 +2074,7 @@ def maybe_trigger_complete_research(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
 
     if img is None:
         return
@@ -1793,8 +2097,7 @@ def maybe_trigger_research(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
 
     if img is None:
         return
@@ -1842,8 +2145,7 @@ def maybe_trigger_rally(img=None) -> None:
         return
 
     if img is None:
-        with SCREENSHOT_LOCK:
-            img = load_image(SCREENSHOT_PATH)
+        img = load_latest_frame(SCREENSHOT_PATH)
     if img is None:
         return
 
@@ -2059,9 +2361,10 @@ def run_screenshot_driven_engine(
                     ) % len(workflow_order)
                 # GENERIC is an auxiliary pass: preserve the cursor.
 
-            log_event(
-                f"[SCHEDULER] released={previous_active.name}"
-            )
+            if previous_active != Workflow.GENERIC:
+                log_event(
+                    f"[SCHEDULER] released={previous_active.name}"
+                )
             # Run GENERIC once after a completed or timed-out workflow.
             # Never schedule an extra GENERIC after GENERIC itself.
             if previous_active != Workflow.GENERIC:
@@ -2166,7 +2469,8 @@ def run_screenshot_driven_engine(
 
         if active is not None:
             previous_active = active
-            log_event(f"[SCHEDULER] started={active.name}")
+            if active != Workflow.GENERIC:
+                log_event(f"[SCHEDULER] started={active.name}")
         else:
             # No trigger: move to the next independent workflow.
             cursor = (cursor + 1) % len(workflow_order)
@@ -2328,4 +2632,16 @@ if __name__ == "__main__":
         print("[LASTZ] ERRORE: un'altra istanza è già in esecuzione.")
         sys.exit(1)
 
-    main()
+    import signal
+
+    def _handle_sigterm(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
+    try:
+        main()
+    finally:
+        stop_png_publisher()
+        if _video_stream is not None:
+            _video_stream.stop()

@@ -16,8 +16,8 @@ class VideoStream:
         self,
         serial=None,
         log_fn=print,
-        bitrate=8000000,
-        max_fps=30,
+        bitrate=3000000,
+        max_fps=15,
         encoder="c2.mtk.avc.encoder",
     ):
         self.serial = serial or os.environ.get("ANDROID_SERIAL")
@@ -90,6 +90,19 @@ class VideoStream:
                 return None
 
             return self.frame.copy(), self.frame_id, age
+
+    def status(self):
+        with self.lock:
+            age = (
+                time.monotonic() - self.frame_ts
+                if self.frame_ts else None
+            )
+
+            return {
+                "connected": self.connected,
+                "frame_id": self.frame_id,
+                "age": age,
+            }
 
     def _invalidate(self):
         with self.lock:
@@ -219,10 +232,8 @@ class VideoStream:
                     with self.lock:
                         self.sock = None
 
-                    self.log(
-                        f"[VIDEO] handshake attempt "
-                        f"{attempts}: {exc}"
-                    )
+                    if attempts == 1:
+                        self.log("[VIDEO] waiting for Android server")
 
                     self.stop_event.wait(0.2)
 
@@ -239,7 +250,10 @@ class VideoStream:
             first_frame = True
 
             while not self.stop_event.is_set():
-                data = sock.recv(65536)
+                try:
+                    data = sock.recv(65536)
+                except socket.timeout:
+                    continue
 
                 if not data:
                     raise ConnectionError("Video socket closed")
