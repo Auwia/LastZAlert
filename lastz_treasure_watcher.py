@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import PROJECT_ROOT
 import os
 import subprocess
 import threading
@@ -47,7 +48,7 @@ TREASURE_FLOW_MODE = get_treasure_flow_mode()
 # CONFIG
 # ============================================================
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(PROJECT_ROOT)
 
 ADB_CMD = "adb"
 ADB_DEVICE = "192.168.0.95:5555"

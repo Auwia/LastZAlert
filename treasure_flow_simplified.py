@@ -1,3 +1,4 @@
+from project_paths import PROJECT_ROOT
 import os
 import time
 import cv2
@@ -14,7 +15,7 @@ ADB_CMD = "adb"
 # =========================
 # TEMPLATE DIR
 # =========================
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT_DIR = str(PROJECT_ROOT)
 BASE_DIR = "treasure_flow"
 
 CHAT_LINK_DIR = os.path.join(BASE_DIR, "chat_link")

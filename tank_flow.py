@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import PROJECT_ROOT
 import os
 import time
 import subprocess
@@ -12,7 +13,7 @@ from bot_utils import adb_tap, adb_swipe
 from workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(PROJECT_ROOT)
 TEMPLATE_DIR = os.path.join(BASE_DIR, "tank_flow")
 
 THR_LADY = 0.75

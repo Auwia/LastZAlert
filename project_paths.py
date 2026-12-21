@@ -1,0 +1,21 @@
+"""Centralized LastZAlert project paths."""
+
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+WORKFLOWS_DIR = PROJECT_ROOT / "workflows"
+CORE_DIR = PROJECT_ROOT / "core"
+TEMPLATES_DIR = PROJECT_ROOT / "templates"
+CONFIG_DIR = PROJECT_ROOT / "config"
+RUNTIME_DIR = PROJECT_ROOT / "runtime"
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+TESTS_DIR = PROJECT_ROOT / "tests"
+MONITOR_DIR = PROJECT_ROOT / "monitor"
+
+DEBUG_DIR = PROJECT_ROOT / "debug"
+LOGS_DIR = PROJECT_ROOT / "logs"
+ANDROID_TOOLS_DIR = PROJECT_ROOT / "android_tools"
+
+ENV_FILE = PROJECT_ROOT / ".env"

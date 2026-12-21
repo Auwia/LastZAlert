@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import PROJECT_ROOT
 from pathlib import Path
 import cv2
 
 THR_WORKERS = 0.99
 
 TEMPLATE_WORKER_FREE = (
-    Path(__file__).resolve().parent
+    PROJECT_ROOT
     / "building"
     / "worker_free.png"
 )

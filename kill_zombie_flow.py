@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from project_paths import PROJECT_ROOT
 import cv2
 import re
 import json
@@ -25,7 +26,7 @@ from game_calendar import (
 )
 
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = PROJECT_ROOT
 TEMPL_DIR = BASE_DIR / "kill_zombie"
 
 SETTINGS_FILE = BASE_DIR / "kill_zombie_settings.json"

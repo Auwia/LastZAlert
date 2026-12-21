@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import PROJECT_ROOT
 import os
 import re
 import time
@@ -990,7 +991,7 @@ class TreasureFlow:
         if self.state == FlowState.IN_TEAM_FIND_MARCH:
             # Verifica che almeno una macchina sia libera (icona Z).
             car_sleep_path = os.path.join(
-                os.path.dirname(__file__),
+                str(PROJECT_ROOT),
                 "treasure_flow", "car_sleep", "car_sleep.png"
             )
             car_sleep = cv2.imread(car_sleep_path)

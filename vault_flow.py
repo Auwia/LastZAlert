@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from project_paths import PROJECT_ROOT
 import time
 import re
 import cv2
@@ -20,7 +21,7 @@ from game_calendar import game_day_key
 from workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = PROJECT_ROOT
 TEMPL_DIR = BASE_DIR / "vault"
 PROGRESS_FILE = BASE_DIR / "vault_progress.txt"
 

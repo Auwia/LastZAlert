@@ -1,8 +1,9 @@
+from project_paths import PROJECT_ROOT
 import json
 import tempfile
 from pathlib import Path
 
-HERO_SETTINGS_PATH = Path(__file__).resolve().parent / "hero_settings.json"
+HERO_SETTINGS_PATH = PROJECT_ROOT / "hero_settings.json"
 
 DEFAULT_HERO_UPGRADES = 1
 MAX_HERO_UPGRADES = 20

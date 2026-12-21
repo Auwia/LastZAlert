@@ -1,3 +1,4 @@
+from project_paths import PROJECT_ROOT
 import os
 import time
 import threading
@@ -16,7 +17,7 @@ RECORD_MAX_FILES = 20
 RECORD_SHOW_TOUCHES = True
 
 RECORD_DIR = (
-    Path(__file__).resolve().parent
+    PROJECT_ROOT
     / "debug" / "treasure" / "recordings"
 )
 
