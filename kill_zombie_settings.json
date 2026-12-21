@@ -1,0 +1,6 @@
+{
+    "monster": "succubus",
+    "level": 60,
+    "daily_limit": 30,
+    "retry_seconds": 120
+}
