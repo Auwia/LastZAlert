@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from game_calendar import game_weekday
 import time
 import re
 import os
@@ -426,7 +427,7 @@ def _daily_ministry_mode():
     Wednesday -> Science only
     Other days -> automatic queue comparison
     """
-    weekday = time.localtime().tm_wday
+    weekday = game_weekday()
 
     if weekday == 1:  # Tuesday
         return "construction"
@@ -460,6 +461,34 @@ class MinistryFlow:
 
         self._mark_action()
         return True
+
+    def _match_immediate_appointment_popup(self, img):
+        from simple_events import SIMPLE_EVENTS
+
+        cfg = SIMPLE_EVENTS["confirm_popup"]
+
+        if not hasattr(self, "_appointment_popup_templates"):
+            self._appointment_popup_templates = load_templates(
+                cfg["templates"]
+            )
+
+        if not self._appointment_popup_templates:
+            return None, 0.0
+
+        roi, _ = crop_roi(img, cfg["roi"])
+
+        if roi is None or roi.size == 0:
+            return None, 0.0
+
+        name, score, _, _ = match_any(
+            roi,
+            self._appointment_popup_templates
+        )
+
+        if name and score >= cfg["threshold"]:
+            return name, score
+
+        return None, score
 
     def _schedule_confirm_popup_cleanup(self, delay_sec: int):
         import threading
@@ -1727,7 +1756,7 @@ class MinistryFlow:
                 return
         
             # caso 2: già ufficiale (edge case raro ma reale)
-            if self._is_current_officer(img):
+            if self._handle_current_officer(img):
                 self.log("[MINISTRY] confirm skipped → already officer")
                 self.state = MinistryState.EXIT_MINISTRY
                 self._mark_action()
@@ -1745,8 +1774,119 @@ class MinistryFlow:
             return
 
         if self.state == MinistryState.READ_APPLICATION_NOTE:
-                if self.note_read_started_ts is None:
+
+                first_check = self.note_read_started_ts is None
+
+                if first_check:
                     self.note_read_started_ts = time.time()
+                    self._immediate_popup_seen = False
+                    self._immediate_popup_attempts = 0
+                    self._immediate_popup_misses = 0
+
+                popup_name, popup_score = (
+                    self._match_immediate_appointment_popup(img)
+                )
+
+                if popup_name:
+
+                    if not self._immediate_popup_seen:
+                        self._immediate_popup_seen = True
+
+                        self.cooldown_until = (
+                            int(time.time()) + OFFICER_TOTAL_SEC
+                        )
+
+                        self.log(
+                            f"[MINISTRY] IMMEDIATE APPOINTMENT "
+                            f"template={popup_name} "
+                            f"score={popup_score:.3f}"
+                        )
+
+                        self.log(
+                            "[MINISTRY] appointment already active "
+                            "-> skip countdown OCR; cooldown 10 min"
+                        )
+
+                        cv2.imwrite(
+                            f"debug/ministry/immediate_appointment_"
+                            f"{time.strftime('%Y%m%d_%H%M%S')}.png",
+                            img
+                        )
+
+                    self._immediate_popup_misses = 0
+
+                    if self._immediate_popup_attempts >= 3:
+                        self.log(
+                            "[MINISTRY] appointment popup still visible "
+                            "-> release for simple events cleanup"
+                        )
+
+                        self.cooldown_until = (
+                            int(time.time()) + OFFICER_TOTAL_SEC
+                        )
+
+                        self.note_read_started_ts = None
+                        self._immediate_popup_seen = False
+
+                        self.xy_read = False
+                        self.x = 0
+                        self.y = 0
+
+                        self.state = MinistryState.IDLE
+                        WORKFLOW_MANAGER.release(Workflow.MINISTRY)
+
+                        if hasattr(self, "started_ts"):
+                            del self.started_ts
+
+                        self._mark_action()
+                        return
+
+                    adb_tap(50, 50)
+
+                    self._immediate_popup_attempts += 1
+
+                    self.log(
+                        f"[MINISTRY] closing appointment popup "
+                        f"attempt={self._immediate_popup_attempts}/3"
+                    )
+
+                    self._mark_action()
+                    return
+
+                if self._immediate_popup_seen:
+
+                    self._immediate_popup_misses += 1
+
+                    # Verify absence on two consecutive frames.
+                    if self._immediate_popup_misses < 2:
+                        self._mark_action()
+                        return
+
+                    self.log(
+                        "[MINISTRY] appointment popup closed "
+                        "-> EXIT_MINISTRY"
+                    )
+
+                    self.note_read_started_ts = None
+                    self._immediate_popup_seen = False
+                    self.state = MinistryState.EXIT_MINISTRY
+                    self._mark_action()
+                    return
+
+                # The appointment popup may already have disappeared.
+                # Check whether our nickname is the current officer.
+                if first_check and self._handle_current_officer(img):
+
+                    self.log(
+                        "[MINISTRY] already appointed "
+                        "-> skip countdown OCR"
+                    )
+
+                    self.note_read_started_ts = None
+                    self.state = MinistryState.EXIT_MINISTRY
+
+                    self._mark_action()
+                    return
     
                 roi, _ = crop_roi(img, ROI_APPLICATION_NOTE)
                 if roi is None or roi.size == 0:
