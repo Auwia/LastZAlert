@@ -4,6 +4,39 @@ LastZAlert is a Python automation project for **Last Z: Survival Shooter** runni
 
 The bot uses ADB, screenshots, OpenCV/OCR and image matching to detect game elements and execute automated workflows.
 
+## Project structure
+
+    LastZAlert/
+    ├── lastz_treasure_watcher.py
+    ├── project_paths.py
+    ├── start.sh
+    ├── setup_env.sh
+    ├── core/           Shared automation infrastructure
+    ├── workflows/      Individual game workflows
+    ├── templates/      Image matching templates
+    ├── config/         Configuration modules and settings
+    ├── runtime/        Local workflow state and preferences
+    ├── scripts/        Standalone maintenance utilities
+    ├── android_tools/  Android executables and sources
+    ├── monitor/        Web interface
+    ├── tests/          Regression tests
+    ├── debug/          Debug screenshots
+    ├── logs/           Application logs
+    └── venv/           Local Python environment
+
+The runtime, debug, logs and venv directories
+are local to each installation and are not versioned.
+
+Project paths are centralized in project_paths.py.
+
+## Game calendar
+
+Workflow schedules use the game calendar rather than
+the local midnight boundary.
+
+The daily reset is at 02:00 UTC, corresponding to
+03:00 in winter and 04:00 in summer in Switzerland.
+
 ## Requirements
 
 Tested on Ubuntu Linux with Python 3.
@@ -81,6 +114,9 @@ Project repository:
 
 https://github.com/Auwia/AndroidTouchGrab
 
+The ARM64 executable and source are located in
+android_tools/touch_grab/.
+
 Install the appropriate executable on the Android device before
 starting LastZAlert. The launcher expects it at:
 
@@ -143,7 +179,7 @@ The automation bot is the only continuous screenshot producer.
 
     Android device
         |
-        | ADB RAW + LZ4 (or RAW fallback)
+        | ADB H264 streaming / RAW with optional LZ4
         v
     LastZAlert screenshot engine
         |
@@ -175,10 +211,13 @@ Features include:
 - Live screenshot visualization.
 - Workflow activation and deactivation.
 - Confirmation dialogs for workflow changes.
-- Global workflow controls.
+- Global workflow pause and previous-configuration restore.
 - Remote Android touch controls.
 - Physical touchscreen blocking and unblocking.
 - Workflow configuration.
+- Configurable Research image-scan priority.
+- Configurable Hero upgrade count.
+- Kill Zombie monster and daily limit settings.
 
 The monitor should only be exposed to a trusted local network.
 
