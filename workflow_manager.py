@@ -16,6 +16,9 @@ class Workflow(IntEnum):
     HERO     = 1
     BOUNTY   = 0
     WORKERS  = 13
+    TRUCK    = 14
+    KILL_ZOMBIE = 15
+    VAULT = 16
 
 class WorkflowManager:
     def __init__(self):

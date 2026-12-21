@@ -18,8 +18,12 @@ FLOW_NAMES = (
     "research",
     "rally",
     "hero",
+    "tank",
     "bounty",
     "workers",
+    "truck",
+    "kill_zombie",
+    "vault",
 )
 
 
@@ -301,3 +305,45 @@ def set_treasure_record_enabled(enabled):
     temporary.write_text("1\n" if enabled else "0\n")
     temporary.replace(TREASURE_RECORD_PATH)
     return enabled
+
+
+# ============================================================
+# RESEARCH IMAGE SCAN PRIORITY
+# ============================================================
+
+RESEARCH_PRIORITY_PATH = BASE_DIR / "research_priority_settings.json"
+RESEARCH_PRIORITY_NAMES = ("field", "army building")
+_RESEARCH_PRIORITY_LOCK = threading.RLock()
+
+
+def get_research_priority():
+    try:
+        data = json.loads(
+            RESEARCH_PRIORITY_PATH.read_text(encoding="utf-8")
+        )
+        priority = data.get("first", "field")
+
+        if priority in RESEARCH_PRIORITY_NAMES:
+            return priority
+
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    return "field"
+
+
+def set_research_priority(priority):
+    if priority not in RESEARCH_PRIORITY_NAMES:
+        raise ValueError("Invalid research priority")
+
+    with _RESEARCH_PRIORITY_LOCK:
+        temporary = RESEARCH_PRIORITY_PATH.with_suffix(".tmp")
+
+        temporary.write_text(
+            json.dumps({"first": priority}, indent=2) + "\n",
+            encoding="utf-8"
+        )
+
+        temporary.replace(RESEARCH_PRIORITY_PATH)
+
+    return priority
