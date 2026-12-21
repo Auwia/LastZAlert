@@ -29,7 +29,7 @@ SWIPES = (
 
 TANK_USE_SWIPES = False  # True = 3 swipes, False = direct search
 MAX_SWIPES = len(SWIPES)
-MAX_UPGRADES = 4
+MAX_UPGRADES = 3
 STALL_TIMEOUT_SEC = 120
 
 # PRIMO TEST:
