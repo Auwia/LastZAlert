@@ -6,6 +6,7 @@
 import os
 import time
 from datetime import datetime
+from game_calendar import game_time
 from enum import Enum, auto
 
 from bot_utils import adb_tap, load_templates, match_any
@@ -19,14 +20,23 @@ STALL_TIMEOUT_SEC = 120
 MAX_TROOP_BATCHES = 3
 
 # Monday=0, Sunday=6
+# Hours relative to the daily game reset.
 TROOPS_SCHEDULE = {
-    0: ((20, 15, 23, 55),),
-    1: ((16, 15, 19, 55),),
-    2: ((7, 15, 11, 55),),
-    3: ((4, 15, 7, 55),),
-    4: ((12, 15, 15, 55),),
-    5: ((0, 15, 3, 55), (20, 15, 23, 55)),
-    6: ((12, 15, 15, 55),),
+    0: ((16, 0, 19, 59),),
+    1: ((12, 0, 15, 59),),
+    2: ((4, 0, 7, 59),),
+    3: ((0, 0, 3, 59),),
+    4: (
+        (8, 0, 11, 59),
+        (20, 0, 20, 59),
+        (21, 1, 23, 59),
+    ),
+    5: ((16, 0, 19, 59),),
+    6: (
+        (8, 0, 11, 59),
+        (20, 0, 20, 59),
+        (21, 1, 23, 59),
+    ),
 }
 
 TROOP_TYPES = ("shooter", "assaulter", "rider")
@@ -48,12 +58,15 @@ class TroopsState(Enum):
 
 
 def troops_schedule_active(now=None):
-    if now is None:
-        now = datetime.now()
 
-    current = now.hour * 60 + now.minute
+    clock = game_time(now)
 
-    for sh, sm, eh, em in TROOPS_SCHEDULE.get(now.weekday(), ()):
+    current = clock.hour * 60 + clock.minute
+
+    for sh, sm, eh, em in TROOPS_SCHEDULE.get(
+        clock.weekday(), ()
+    ):
+
         if sh * 60 + sm <= current <= eh * 60 + em:
             return True
 
