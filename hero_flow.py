@@ -13,6 +13,7 @@ import pytesseract
 
 from workflow_manager import Workflow, WORKFLOW_MANAGER
 from bot_utils import adb_tap
+from hero_settings import read_hero_upgrades
 
 
 # ============================================================
@@ -25,7 +26,7 @@ DEBUG_DIR = "debug/hero"
 os.makedirs(DEBUG_DIR, exist_ok=True)
 
 # True = esegue tutto il flow ma NON preme realmente Upgrade.
-# False = i 5 tap su Upgrade vengono eseguiti davvero.
+# False = gli upgrade configurati vengono eseguiti davvero.
 DRY_RUN = False
 
 # Hero icon nella vista HQ.
@@ -78,7 +79,6 @@ SCROLL_DIFF_THRESHOLD = 2.5
 
 # Pulsante Upgrade nella pagina dettaglio eroe.
 UPGRADE_BUTTON_FRAC = (0.50, 0.87)
-UPGRADE_TAPS = 1
 UPGRADE_TAP_PAUSE = 0.40
 
 OPEN_HEROES_WAIT_SEC = 2.0
@@ -611,6 +611,9 @@ class HeroFlow:
         if not WORKFLOW_MANAGER.acquire(Workflow.HERO):
             return False
 
+        self.upgrade_taps = read_hero_upgrades()
+        self.log(f"[HERO-FLOW] upgrades={self.upgrade_taps}")
+
         self.state = HeroState.OPEN_HEROES
         self.previous_level = None
         self.scroll_count = 0
@@ -787,26 +790,26 @@ class HeroFlow:
 
 
         # --------------------------------------------------------
-        # 4. Upgrade x5
+        # 4. Configurable upgrades
         # --------------------------------------------------------
         if self.state == HeroState.UPGRADE:
             h, w = img.shape[:2]
             x = int(w * UPGRADE_BUTTON_FRAC[0])
             y = int(h * UPGRADE_BUTTON_FRAC[1])
 
-            for i in range(UPGRADE_TAPS):
+            for i in range(self.upgrade_taps):
 
                 if DRY_RUN:
                     self.log(
                         f"[HERO-FLOW][DRY-RUN] "
-                        f"Upgrade {i + 1}/{UPGRADE_TAPS} "
+                        f"Upgrade {i + 1}/{self.upgrade_taps} "
                         f"SIMULATO @ {x},{y}"
                     )
                 else:
                     adb_tap(x, y)
                     self.log(
                         f"[HERO-FLOW] "
-                        f"Upgrade {i + 1}/{UPGRADE_TAPS} @ {x},{y}"
+                        f"Upgrade {i + 1}/{self.upgrade_taps} @ {x},{y}"
                     )
 
                 time.sleep(UPGRADE_TAP_PAUSE)
@@ -818,7 +821,7 @@ class HeroFlow:
                 reason=(
                     "DRY-RUN completato -> release"
                     if DRY_RUN
-                    else "Upgrade x5 completato -> release"
+                    else f"Upgrade x{self.upgrade_taps} completato -> release"
                 ),
             )
             return
