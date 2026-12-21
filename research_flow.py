@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from game_calendar import game_weekday
 
 import cv2
 import numpy as np
@@ -23,6 +24,7 @@ SCAN_RETRY_MAX = 3
 SCAN_RETRY_WAIT = 2.5
 
 THR = 0.75
+THR_CATEGORY = 0.90
 
 
 THR_START = 0.75
@@ -41,9 +43,8 @@ RESEARCH_SWIPE = (700, 1508, 610, 80, 713)
 
 # ordine = priorità
 RESEARCH_PRIORITIES = [
-    ("hero", "research/hero_training.png"),
-    ("military", "research/military_strategies.png"),
-    ("rapid", "research/rapid_grow.png"),
+    ("field", "research/field.png"),
+    ("army building", "research/army_building.png"),
 ]
 
 # rilevamento nodi
@@ -377,11 +378,16 @@ class ResearchFlow:
         }
 
         self.research_priorities = [
-            # COMPLETED! ("hero", load_templates("research/hero_training.png")),
-            ("military", load_templates("research/military_strategies.png")),
-            ("rapid", load_templates("research/rapid_grow.png")),
+            (name, load_templates(path))
+            for name, path in RESEARCH_PRIORITIES
         ]
-        
+
+        for name, templates in self.research_priorities:
+            self.log(
+                f"[RESEARCH] priority={name} "
+                f"templates={len(templates)}"
+            )
+
         self.research_index = 0
         self.current_research = None
 
@@ -442,15 +448,7 @@ class ResearchFlow:
         }
 
     def _is_wednesday_window(self, now=None):
-        now = now or datetime.now()
-        wd = now.weekday()  # Monday=0 ... Sunday=6
-
-        # mercoledì 04:00 -> giovedì 04:00
-        if wd == 2 and now.hour >= 4:
-            return True
-        if wd == 3 and now.hour < 4:
-            return True
-        return False
+        return game_weekday(now) == 2
 
     def _research_scroll(self, screen):
         """Scroll down without resetting the progress watchdog."""
@@ -779,7 +777,16 @@ class ResearchFlow:
 
             # Image scan: preserve template-based priorities.
             # Check every priority on the current visible screen.
-            for research_name, templates in self.research_priorities:
+            from flow_control import get_research_priority
+
+            preferred = get_research_priority()
+
+            ordered_priorities = sorted(
+                self.research_priorities,
+                key=lambda item: item[0] != preferred
+            )
+
+            for research_name, templates in ordered_priorities:
 
                 name, score, loc, hw = match_any(img, templates)
 
@@ -789,7 +796,7 @@ class ResearchFlow:
                         f"{research_name} score={score:.3f}"
                     )
 
-                if name and score >= THR:
+                if name and score >= THR_CATEGORY:
                     adb_tap(
                         loc[0] + hw[1] // 2,
                         loc[1] + hw[0] // 2
