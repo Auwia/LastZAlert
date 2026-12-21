@@ -810,6 +810,12 @@ HTML = """<!doctype html>
                    onchange="confirmFlowChange('truck', this)">
           </label>
 
+          <button id="truckRunOnceBtn"
+                  onclick="runTruckOnce()"
+                  style="grid-column:1 / -1">
+            ▶ RUN TRUCK NOW
+          </button>
+
           <label class="flow-switch">
             <span>DONATION</span>
             <input id="donationSwitch" type="checkbox"
@@ -2273,6 +2279,35 @@ HTML = """<!doctype html>
       }
     }
 
+    async function runTruckOnce() {
+      const button = document.getElementById("truckRunOnceBtn");
+
+      button.disabled = true;
+
+      try {
+        const response = await fetch(
+          "/action/run-truck-once",
+          {method: "POST"}
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || "Request failed");
+        }
+
+        setStatus(
+          "TRUCK: richiesta manuale inviata",
+          "ok"
+        );
+
+      } catch (error) {
+        setStatus("TRUCK: " + error.message, "err");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     async function setResearchMode(mode) {
       const select =
         document.getElementById("researchModeSelect");
@@ -3106,6 +3141,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/action/set-research-priority":
             return self.handle_set_research_priority()
 
+        if self.path == "/action/run-truck-once":
+            return self.handle_run_truck_once()
+
         if self.path == "/action/set-research-mode":
             return self.handle_set_research_mode()
 
@@ -3209,6 +3247,29 @@ class Handler(BaseHTTPRequestHandler):
 
         except Exception as exc:
             return json_response(self, 400, {
+                "ok": False,
+                "error": str(exc),
+            })
+
+    def handle_run_truck_once(self):
+        try:
+            if not get_all_flow_states().get("truck"):
+                return json_response(self, 409, {
+                    "ok": False,
+                    "error": "TRUCK workflow is disabled",
+                })
+
+            request = RUNTIME_DIR / "truck_run_once.request"
+            request.touch()
+
+            return json_response(self, 200, {
+                "ok": True,
+                "queued": True,
+                "expires_in": 120,
+            })
+
+        except OSError as exc:
+            return json_response(self, 500, {
                 "ok": False,
                 "error": str(exc),
             })

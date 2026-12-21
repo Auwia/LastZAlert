@@ -37,7 +37,7 @@ THRESHOLDS = {
     "truck_congratulations": 0.90,
     "truck_back_arrow": 0.90,
     "truck_refresh": 0.90,
-    "truck_confirm": 0.90,
+    "truck_confirm": 0.85,
     "truck_go": 0.90,
     "truck_deploy_escort": 0.90,
     "truck_select_all": 0.90,
@@ -116,7 +116,7 @@ class TruckFlow:
 
         self.log(f"[TRUCK] state={state.name}")
 
-    def _match(self, img, name, roi=None):
+    def _match(self, img, name, roi=None, threshold=None):
         roi = roi or ROIS[name]
         cropped, offset = crop_roi(img, roi)
 
@@ -153,7 +153,10 @@ class TruckFlow:
             self.template_cache[key]
         )
 
-        if not match or score < THRESHOLDS[name]:
+        if threshold is None:
+            threshold = THRESHOLDS[name]
+
+        if not match or score < threshold:
             return None, score
 
         x = offset[0] + loc[0] + hw[1] // 2
@@ -271,17 +274,21 @@ class TruckFlow:
 
         self.log("[TRUCK] completed -> IDLE")
 
-    def trigger(self, img):
+    def trigger(self, img, force=False):
         if not self.enabled:
             return False
 
         if self.state != TruckState.IDLE:
             return False
 
-        if time.monotonic() < self.next_allowed:
+        if not force and time.monotonic() < self.next_allowed:
             return False
 
-        pos, score = self._match(img, "truck_available")
+        pos, score = self._match(
+            img,
+            "truck_available",
+            threshold=0.80 if force else None
+        )
 
         if pos is None:
             return False
@@ -301,7 +308,7 @@ class TruckFlow:
         self.go_tapped = False
 
         self.log(
-            f"[TRUCK] trigger score={score:.3f} "
+            f"[TRUCK] trigger manual={force} score={score:.3f} "
             f"wednesday={self.wednesday}"
         )
 
@@ -560,27 +567,16 @@ class TruckFlow:
 
             if confirm is not None:
 
-                try:
-                    message = self._ocr(
-                        img,
-                        (0.06, 0.94, 0.39, 0.46),
-                        psm=6
-                    ).lower()
-                except Exception:
-                    return
+                adb_tap(*confirm)
 
-                if "refresh" in message and "fragment" in message:
+                self.log(
+                    f"[TRUCK] refresh confirmed "
+                    f"score={score:.3f}"
+                )
 
-                    adb_tap(*confirm)
-
-                    self.log(
-                        f"[TRUCK] refresh confirmed "
-                        f"score={score:.3f}"
-                    )
-
-                    self._set_state(
-                        TruckState.WAIT_REFRESH_CONFIRMED
-                    )
+                self._set_state(
+                    TruckState.WAIT_REFRESH_CONFIRMED
+                )
 
                 return
 

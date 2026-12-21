@@ -2071,7 +2071,26 @@ def maybe_trigger_kill_zombie(img=None) -> None:
 
 
 def maybe_trigger_truck(img=None) -> None:
+    request = RUNTIME_DIR / "truck_run_once.request"
+
+    force = False
+
+    try:
+        age = time.time() - request.stat().st_mtime
+
+        if age > 120:
+            request.unlink(missing_ok=True)
+            log_event("[TRUCK] manual request expired")
+        else:
+            force = True
+
+    except FileNotFoundError:
+        pass
+
     if not is_flow_enabled("truck"):
+        if force:
+            request.unlink(missing_ok=True)
+            log_event("[TRUCK] manual request cancelled: disabled")
         return
 
     flow = flows.get("truck")
@@ -2086,7 +2105,11 @@ def maybe_trigger_truck(img=None) -> None:
         img = load_latest_frame(SCREENSHOT_PATH)
 
     if img is not None:
-        flow.trigger(img)
+        started = flow.trigger(img, force=force)
+
+        if started and force:
+            request.unlink(missing_ok=True)
+            log_event("[TRUCK] manual request consumed")
 
 
 def maybe_trigger_bounty(img=None) -> None:
