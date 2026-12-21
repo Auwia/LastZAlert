@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import CONFIG_DIR, RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 from pathlib import Path
@@ -31,7 +32,7 @@ FLOW_NAMES = (
 
 
 FLOW_ENABLED_PATHS = {
-    flow_name: BASE_DIR / f"{flow_name}_enabled.txt"
+    flow_name: RUNTIME_DIR / f"{flow_name}_enabled.txt"
     for flow_name in FLOW_NAMES
 }
 
@@ -98,7 +99,7 @@ def get_all_flow_states() -> dict:
 # Research workflow mode
 # ------------------------------------------------------------
 
-RESEARCH_FLOW_MODE_PATH = BASE_DIR / "research_flow_mode.txt"
+RESEARCH_FLOW_MODE_PATH = RUNTIME_DIR / "research_flow_mode.txt"
 RESEARCH_FLOW_MODES = ("recommended", "image_scan")
 
 
@@ -129,7 +130,7 @@ def set_research_flow_mode(mode: str) -> str:
     return mode
 
 
-TREASURE_FLOW_MODE_PATH = BASE_DIR / "treasure_flow_mode.txt"
+TREASURE_FLOW_MODE_PATH = RUNTIME_DIR / "treasure_flow_mode.txt"
 TREASURE_FLOW_MODES = ("simplified", "original")
 
 
@@ -169,7 +170,7 @@ MINISTRY_NAMES = (
 
 
 MINISTRY_ENABLED_PATHS = {
-    ministry_name: BASE_DIR / f"ministry_{ministry_name}_enabled.txt"
+    ministry_name: RUNTIME_DIR / f"ministry_{ministry_name}_enabled.txt"
     for ministry_name in MINISTRY_NAMES
 }
 
@@ -230,7 +231,7 @@ import json
 import threading
 
 RALLY_MONSTERS_DIR = TEMPLATES_DIR / "rally" / "monsters"
-RALLY_MONSTERS_CONFIG = BASE_DIR / "rally_monsters_enabled.json"
+RALLY_MONSTERS_CONFIG = CONFIG_DIR / "rally_monsters_enabled.json"
 _RALLY_MONSTERS_LOCK = threading.RLock()
 
 
@@ -290,7 +291,7 @@ def set_rally_monster_enabled(name, enabled):
 # TREASURE VIDEO RECORDING
 # ============================================================
 
-TREASURE_RECORD_PATH = BASE_DIR / "treasure_record_enabled.txt"
+TREASURE_RECORD_PATH = RUNTIME_DIR / "treasure_record_enabled.txt"
 
 
 def is_treasure_record_enabled():
@@ -314,7 +315,7 @@ def set_treasure_record_enabled(enabled):
 # RESEARCH IMAGE SCAN PRIORITY
 # ============================================================
 
-RESEARCH_PRIORITY_PATH = BASE_DIR / "research_priority_settings.json"
+RESEARCH_PRIORITY_PATH = CONFIG_DIR / "research_priority_settings.json"
 RESEARCH_PRIORITY_NAMES = ("field", "army building")
 _RESEARCH_PRIORITY_LOCK = threading.RLock()
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from project_paths import CONFIG_DIR, RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import cv2
@@ -30,8 +31,8 @@ from core.game_calendar import (
 BASE_DIR = PROJECT_ROOT
 TEMPL_DIR = TEMPLATES_DIR / "kill_zombie"
 
-SETTINGS_FILE = BASE_DIR / "kill_zombie_settings.json"
-PROGRESS_FILE = BASE_DIR / "kill_zombie_progress.txt"
+SETTINGS_FILE = CONFIG_DIR / "kill_zombie_settings.json"
+PROGRESS_FILE = RUNTIME_DIR / "kill_zombie_progress.txt"
 
 
 THR = 0.90

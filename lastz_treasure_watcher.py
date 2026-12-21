@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import RUNTIME_DIR
 from project_paths import TEMPLATES_DIR, template_path
 from project_paths import PROJECT_ROOT
 import os
@@ -76,14 +77,14 @@ SCREENSHOT_DRIVEN_DELAY_SEC = 0.30
 # HERO SCHEDULE
 # ============================================================
 
-HERO_LAST_RUN_PATH = os.path.join(BASE_DIR, "hero_last_run.txt")
+HERO_LAST_RUN_PATH = str(RUNTIME_DIR / "hero_last_run.txt")
 HERO_ACTIVE_SLOT = None
 
 ENABLE_MULTI_RESOURCE_COLLECTION = True
 
 # TANK: same daily schedule as KILL ZOMBIE.
 ENABLE_TANK_FLOW = True
-TANK_LAST_RUN_PATH = os.path.join(BASE_DIR, "tank_last_run.txt")
+TANK_LAST_RUN_PATH = str(RUNTIME_DIR / "tank_last_run.txt")
 
 
 def _tank_already_ran_today(now):

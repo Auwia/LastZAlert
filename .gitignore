@@ -216,7 +216,7 @@ debug
 
 # Locally compiled Android executable
 /android_tools/arm64/lz4
-/.launcher.lock
+/runtime/
 
 # Application logs
 /logs/
@@ -225,7 +225,7 @@ debug
 /templates/research/backup/
 
 # Local TouchGrab preference
-/touch_grab_enabled.txt
 
 # Local donation settings
-/donation_settings.json
+/config/donation_settings.json
+/config/hero_settings.json

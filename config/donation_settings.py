@@ -1,3 +1,4 @@
+from project_paths import CONFIG_DIR
 from project_paths import PROJECT_ROOT
 import json
 import math
@@ -5,7 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
-SETTINGS_PATH = PROJECT_ROOT / "donation_settings.json"
+SETTINGS_PATH = CONFIG_DIR / "donation_settings.json"
 
 DEFAULT_SETTINGS = {
     "yellow_taps": 2,

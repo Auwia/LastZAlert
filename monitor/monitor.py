@@ -24,6 +24,7 @@ from config.donation_settings import (
     write_donation_settings,
 )
 
+from project_paths import RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 from core.flow_control import (
     FLOW_NAMES,
@@ -58,7 +59,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 IMAGE_PATH = BASE_DIR / "debug" / "screen_treasure.png"
 ICON_TEMPLATE_PATH = TEMPLATES_DIR / "boot" / "boot_icon.png"
-HEAL_BATCH_PATH = BASE_DIR / "heal_batch.txt"
+HEAL_BATCH_PATH = RUNTIME_DIR / "heal_batch.txt"
 
 # Modalità controllo:
 #   "adb"     -> Android / emulatore
@@ -2950,7 +2951,7 @@ def calibra_bottom_right():
 
 # --- AndroidTouchGrab: gestione touchscreen fisico via ADB ---
 TOUCH_GRAB_REMOTE = "/data/local/tmp/touch_grab"
-TOUCH_GRAB_CONFIG = BASE_DIR / "touch_grab_enabled.txt"
+TOUCH_GRAB_CONFIG = RUNTIME_DIR / "touch_grab_enabled.txt"
 
 
 def save_touch_grab_preference(enabled):

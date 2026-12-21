@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from project_paths import RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 import time
 import re
@@ -124,7 +125,7 @@ class DonationState(Enum):
 # DONATION FLOW
 # ============================================================
 
-DONATION_SCHEDULE_FILE = "donation_schedule.txt"
+DONATION_SCHEDULE_FILE = str(RUNTIME_DIR / "donation_schedule.txt")
 DONATION_RETRY_SECONDS = 10 * 60
 DONATION_ICON_TIMEOUT_SEC = 5
 

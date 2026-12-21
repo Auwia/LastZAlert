@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from project_paths import RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import time
@@ -24,7 +25,7 @@ from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 BASE_DIR = PROJECT_ROOT
 TEMPL_DIR = TEMPLATES_DIR / "vault"
-PROGRESS_FILE = BASE_DIR / "vault_progress.txt"
+PROGRESS_FILE = RUNTIME_DIR / "vault_progress.txt"
 
 THR = 0.90
 DAILY_LIMIT = 2

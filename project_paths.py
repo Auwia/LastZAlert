@@ -10,6 +10,7 @@ CORE_DIR = PROJECT_ROOT / "core"
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
 CONFIG_DIR = PROJECT_ROOT / "config"
 RUNTIME_DIR = PROJECT_ROOT / "runtime"
+RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
 TESTS_DIR = PROJECT_ROOT / "tests"
 MONITOR_DIR = PROJECT_ROOT / "monitor"

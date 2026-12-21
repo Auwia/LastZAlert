@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import RUNTIME_DIR
 from project_paths import TEMPLATES_DIR
 import time
 import os
@@ -23,7 +24,7 @@ FIRST_ROW_LABEL_ROI = (0.78, 0.93, 0.33, 0.42)
 
 HEAL_BUTTON_XY = (900, 2120)
 DEFAULT_HEAL_BATCH = 50
-HEAL_BATCH_FILE = "heal_batch.txt"
+HEAL_BATCH_FILE = str(RUNTIME_DIR / "heal_batch.txt")
 HEAL_AFTER_TAP_WAIT_SEC = 5.0
 HEAL_REPLENISH_THR = 0.75
 HEAL_REPLENISH_CHECK_SEC = 8.0

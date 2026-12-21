@@ -6,7 +6,8 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PROJECT_DIR"
 
 # Prevent concurrent launcher instances.
-exec 9>"$PROJECT_DIR/.launcher.lock"
+mkdir -p "$PROJECT_DIR/runtime"
+exec 9>"$PROJECT_DIR/runtime/.launcher.lock"
 if ! flock -n 9; then
     echo "[ERROR] LastZAlert launcher already running."
     exit 1
@@ -101,7 +102,7 @@ TOUCH_GRAB_REMOTE="/data/local/tmp/touch_grab"
 MONITOR_PID=""
 TOUCH_GRAB_PID=""
 TOUCH_GRAB_MANAGED=0
-TOUCH_GRAB_CONFIG="$PROJECT_DIR/touch_grab_enabled.txt"
+TOUCH_GRAB_CONFIG="$PROJECT_DIR/runtime/touch_grab_enabled.txt"
 BOT_PID=""
 CLEANED_UP=0
 
