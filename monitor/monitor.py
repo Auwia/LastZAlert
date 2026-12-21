@@ -765,6 +765,14 @@ HTML = """<!doctype html>
                    onchange="confirmFlowChange('hq', this)">
           </label>
 
+          <label class="flow-switch">
+            <span>DESTROYER</span>
+            <input id="destroyerSwitch" type="checkbox"
+                   onchange="confirmFlowChange('destroyer', this)">
+          </label>
+
+
+
           <div class="heal-row">
             <label class="flow-switch">
               <span>HEAL</span>
@@ -1011,6 +1019,7 @@ HTML = """<!doctype html>
     const flowSwitches = {
       treasure: document.getElementById("treasureSwitch"),
       hq: document.getElementById("hqSwitch"),
+      destroyer: document.getElementById("destroyerSwitch"),
       heal: document.getElementById("healSwitch"),
       donation: document.getElementById("donationSwitch"),
       truck: document.getElementById("truckSwitch"),

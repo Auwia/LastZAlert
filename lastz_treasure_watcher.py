@@ -218,6 +218,7 @@ GENERIC_FRAME_TIMEOUT_SEC = 15.0
 
 _hq_upgrade_state = {"state": "IDLE"}
 _hq_templates = None
+_destroyer_flow = None
 
 HEAL_ICON_TEMPLATES = []
 MINISTRY_BLOCKER_TEMPLATES = []
@@ -1637,6 +1638,26 @@ def _ensure_hq_lock() -> bool:
     return WORKFLOW_MANAGER.acquire(Workflow.HQ)
 
 
+def get_destroyer_flow():
+    global _destroyer_flow
+
+    if _destroyer_flow is None:
+        from destroyer_upgrade_flow import DestroyerUpgradeFlow
+
+        _destroyer_flow = DestroyerUpgradeFlow(
+            log_event,
+            crop_roi,
+            match_any,
+            tap_match_in_fullscreen
+        )
+
+    return _destroyer_flow
+
+
+def destroyer_tick(img):
+    get_destroyer_flow().step(img)
+
+
 def hq_upgrade_watcher_tick(stop_evt: threading.Event, img=None) -> None:
     global _hq_templates, _last_hq_action_ts
 
@@ -1658,8 +1679,12 @@ def hq_upgrade_watcher_tick(stop_evt: threading.Event, img=None) -> None:
     state = _hq_upgrade_state["state"]
 
     if state == "IDLE":
-        if not is_flow_enabled("hq"):
+        if not (
+            is_flow_enabled("hq")
+            or is_flow_enabled("destroyer")
+        ):
             return
+
         roi, coords = crop_roi(img, HQ_BUBBLE_ROI)
         name, score, loc, hw = match_any(roi, _hq_templates)
         if score >= MATCH_THRESHOLD_HQ and name and "bubble" in name.lower():
@@ -1682,19 +1707,41 @@ def hq_upgrade_watcher_tick(stop_evt: threading.Event, img=None) -> None:
         return
 
     if state == "CHAT_OPENED":
+
+        if is_flow_enabled("destroyer"):
+            if get_destroyer_flow().start(img, popup_only=True):
+                _hq_upgrade_state["state"] = "IDLE"
+                return
+
         roi, coords = crop_roi(img, HQ_GIFT_ROI)
         name, score, loc, hw = match_any(roi, _hq_templates)
-        if score >= MATCH_THRESHOLD_HQ and name and "gift" in name.lower():
+        if (
+            is_flow_enabled("hq")
+            and score >= MATCH_THRESHOLD_HQ
+            and name
+            and "gift" in name.lower()
+        ):
             tap_match_in_fullscreen(coords, loc, hw)
             log_event("[HQ] gift banner")
             _hq_upgrade_state["state"] = "GIFT_OPENED"
             time.sleep(2)
         else:
+            if is_flow_enabled("destroyer"):
+                if get_destroyer_flow().start(img):
+                    _hq_upgrade_state["state"] = "IDLE"
+                    return
+
             _hq_upgrade_state["state"] = "IDLE"
             WORKFLOW_MANAGER.release(Workflow.HQ)
         return
 
     if state == "GIFT_OPENED":
+
+        if is_flow_enabled("destroyer"):
+            if get_destroyer_flow().start(img, popup_only=True):
+                _hq_upgrade_state["state"] = "IDLE"
+                return
+
         roi, coords = crop_roi(img, HQ_OPEN_ROI)
         name, score, loc, hw = match_any(roi, _hq_templates)
         if score >= MATCH_THRESHOLD_HQ and name and "open" in name.lower():
@@ -1828,6 +1875,7 @@ def any_workflow_active() -> bool:
             Workflow.HEAL,
             Workflow.FORZIERE,
             Workflow.HQ,
+            Workflow.DESTROYER,
             Workflow.HERO,
             Workflow.BOUNTY,
             Workflow.TRUCK,
@@ -2327,6 +2375,9 @@ def screenshot_driven_run_active_workflow(
     elif active == Workflow.HQ:
         timed_tick("HQ-UPGRADE", hq_upgrade_watcher_tick, stop_evt, img)
 
+    elif active == Workflow.DESTROYER:
+        timed_tick("DESTROYER", destroyer_tick, img)
+
     elif active == Workflow.HERO:
         timed_tick("HERO", hero_tick, img)
 
@@ -2446,6 +2497,7 @@ def run_screenshot_driven_engine(
         Workflow.TANK,
         Workflow.TREASURE,
         Workflow.HQ,
+        Workflow.DESTROYER,
         Workflow.HEAL,
         Workflow.DONATION,
         Workflow.MINISTRY,
@@ -2561,6 +2613,10 @@ def run_screenshot_driven_engine(
                 stop_evt,
                 img
             )
+
+        elif workflow == Workflow.DESTROYER:
+            # Shared bubble detection is handled by HQ.
+            pass
 
         elif workflow == Workflow.HEAL:
             timed_tick(

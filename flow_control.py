@@ -24,6 +24,7 @@ FLOW_NAMES = (
     "truck",
     "kill_zombie",
     "vault",
+    "destroyer",
 )
 
 

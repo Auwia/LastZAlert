@@ -19,6 +19,7 @@ class Workflow(IntEnum):
     TRUCK    = 14
     KILL_ZOMBIE = 15
     VAULT = 16
+    DESTROYER = 17
 
 class WorkflowManager:
     def __init__(self):
@@ -57,6 +58,14 @@ class WorkflowManager:
     
             # qualsiasi altro workflow è già attivo -> aspetta
             return False
+
+    def transfer(self, source: Workflow, target: Workflow):
+        with self._lock:
+            if self.active != source:
+                return False
+
+            self.active = target
+            return True
 
     def release(self, wf: Workflow):
         #print(f"[WF] release {Workflow}")
