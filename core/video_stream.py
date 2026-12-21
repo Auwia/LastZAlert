@@ -110,7 +110,7 @@ class VideoStream:
     def hold_with_taps(
         self, blue, yellow, taps, interval, width, height
     ):
-        from donation_settings import (
+        from config.donation_settings import (
             validate_donation_settings,
             FIRST_DELAY,
             TAP_DURATION,

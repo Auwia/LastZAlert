@@ -10,7 +10,7 @@ import pytesseract
 from pathlib import Path
 from enum import Enum, auto
 
-from bot_utils import (
+from core.bot_utils import (
     adb_tap,
     adb_keyevent,
     crop_roi,
@@ -18,9 +18,9 @@ from bot_utils import (
     match_any,
 )
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
-from game_calendar import (
+from core.game_calendar import (
     game_day_key,
     zombie_tank_schedule_active,
 )

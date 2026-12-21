@@ -18,13 +18,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from hero_settings import read_hero_upgrades, write_hero_upgrades
-from donation_settings import (
+from config.hero_settings import read_hero_upgrades, write_hero_upgrades
+from config.donation_settings import (
     read_donation_settings,
     write_donation_settings,
 )
 
-from flow_control import (
+from core.flow_control import (
     FLOW_NAMES,
     MINISTRY_NAMES,
     get_all_flow_states,

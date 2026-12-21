@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 from datetime import datetime
-from game_calendar import game_day_key, zombie_tank_schedule_active
+from core.game_calendar import game_day_key, zombie_tank_schedule_active
 from typing import List, Tuple
 
 import cv2
@@ -16,27 +16,27 @@ import requests
 
 from config import DISCORD_WEBHOOK_URL
 
-from bounty_flow import BountyFlow
-from truck_flow import TruckFlow
-from kill_zombie_flow import KillZombieFlow
-from vault_flow import VaultFlow
-from donation_flow import DonationFlow
-from forziere_flow import ForziereFlow
-from heal_flow import HealFlow
-from hero_flow import HeroFlow
-from hero_schedule import hero_slot_key
-from ministry_flow import MinistryFlow
-from rally_flow import RallyFlow, RALLY_TRIGGER_ROI
-from research_flow import ResearchFlow
-from workers_flow import WorkersFlow
-from complete_research_flow import CompleteResearchFlow
-from tank_flow import TankFlow
-from simple_events import SIMPLE_EVENTS
-from treasure_flow_simplified import TreasureFlowSimplified
-from treasure_flow import TreasureFlow
+from workflows.bounty_flow import BountyFlow
+from workflows.truck_flow import TruckFlow
+from workflows.kill_zombie_flow import KillZombieFlow
+from workflows.vault_flow import VaultFlow
+from workflows.donation_flow import DonationFlow
+from workflows.forziere_flow import ForziereFlow
+from workflows.heal_flow import HealFlow
+from workflows.hero_flow import HeroFlow
+from config.hero_schedule import hero_slot_key
+from workflows.ministry_flow import MinistryFlow
+from workflows.rally_flow import RallyFlow, RALLY_TRIGGER_ROI
+from workflows.research_flow import ResearchFlow
+from workflows.workers_flow import WorkersFlow
+from workflows.complete_research_flow import CompleteResearchFlow
+from workflows.tank_flow import TankFlow
+from core.simple_events import SIMPLE_EVENTS
+from workflows.treasure_flow_simplified import TreasureFlowSimplified
+from workflows.treasure_flow import TreasureFlow
 
-from workflow_manager import WORKFLOW_MANAGER, Workflow
-from flow_control import (
+from core.workflow_manager import WORKFLOW_MANAGER, Workflow
+from core.flow_control import (
     is_flow_enabled,
     get_treasure_flow_mode,
 )
@@ -736,7 +736,7 @@ def capture_fresh_frame():
     ):
         try:
             if _video_stream is None:
-                from video_stream import VideoStream
+                from core.video_stream import VideoStream
 
                 _video_stream = VideoStream(
                     serial=os.environ.get("ADB_DEVICE") or ADB_DEVICE,
@@ -1643,7 +1643,7 @@ def get_destroyer_flow():
     global _destroyer_flow
 
     if _destroyer_flow is None:
-        from destroyer_upgrade_flow import DestroyerUpgradeFlow
+        from workflows.destroyer_upgrade_flow import DestroyerUpgradeFlow
 
         _destroyer_flow = DestroyerUpgradeFlow(
             log_event,

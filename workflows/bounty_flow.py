@@ -9,7 +9,7 @@ from enum import Enum
 
 import cv2
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 # ============================================================

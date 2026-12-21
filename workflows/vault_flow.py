@@ -9,7 +9,7 @@ import pytesseract
 from pathlib import Path
 from enum import Enum, auto
 
-from bot_utils import (
+from core.bot_utils import (
     adb_tap,
     adb_keyevent,
     crop_roi,
@@ -17,8 +17,8 @@ from bot_utils import (
     match_any,
 )
 
-from game_calendar import game_day_key
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.game_calendar import game_day_key
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 BASE_DIR = PROJECT_ROOT

@@ -19,7 +19,7 @@ export PYTHONFAULTHANDLER=1
 
 exec {LOG_FD}> >(
     trap '' INT TERM HUP
-    exec python3 -u "$PROJECT_DIR/log_manager.py" "$PROJECT_DIR/logs" 9>&-
+    exec python3 -u "$PROJECT_DIR/core/log_manager.py" "$PROJECT_DIR/logs" 9>&-
 )
 
 LOG_PID=$!

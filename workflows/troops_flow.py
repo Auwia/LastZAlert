@@ -6,11 +6,11 @@
 import os
 import time
 from datetime import datetime
-from game_calendar import game_time
+from core.game_calendar import game_time
 from enum import Enum, auto
 
-from bot_utils import adb_tap, load_templates, match_any
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import adb_tap, load_templates, match_any
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 DEBUG = True
 ENABLE_TROOPS_FLOW = False  # Keep disabled until templates are ready

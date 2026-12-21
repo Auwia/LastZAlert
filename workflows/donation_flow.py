@@ -8,9 +8,9 @@ import pytesseract
 from enum import Enum
 from typing import Optional
 
-from donation_settings import read_donation_settings
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from bot_utils import load_image, crop_roi, load_templates, match_any, adb_tap, adb_long_press
+from config.donation_settings import read_donation_settings
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import load_image, crop_roi, load_templates, match_any, adb_tap, adb_long_press
 
 # ============================================================
 # DEBUG

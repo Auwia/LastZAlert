@@ -8,8 +8,8 @@ from pathlib import Path
 import cv2
 import pytesseract
 
-from bot_utils import adb_tap
-from workflow_manager import WORKFLOW_MANAGER, Workflow
+from core.bot_utils import adb_tap
+from core.workflow_manager import WORKFLOW_MANAGER, Workflow
 
 
 BASE_DIR = PROJECT_ROOT

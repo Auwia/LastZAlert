@@ -11,7 +11,7 @@ import threading
 import subprocess
 from enum import Enum
 from typing import Optional, Tuple, List
-from workflow_manager import WORKFLOW_MANAGER, Workflow
+from core.workflow_manager import WORKFLOW_MANAGER, Workflow
 from datetime import datetime
 
 import cv2
@@ -23,8 +23,8 @@ import numpy as np
 DEBUG = True
 DEBUG_MISS_SNAPSHOT_SEC = 10.0
 
-from treasure_recorder import TreasureRecorder, RECORD_START_SECONDS
-from flow_control import is_treasure_record_enabled
+from core.treasure_recorder import TreasureRecorder, RECORD_START_SECONDS
+from core.flow_control import is_treasure_record_enabled
 
 ADB_CMD = "adb"
 
@@ -697,8 +697,8 @@ class TreasureFlow:
             return False
 
     def _close_treasure_popup_impl(self, img):
-        from simple_events import SIMPLE_EVENTS
-        from bot_utils import load_templates
+        from core.simple_events import SIMPLE_EVENTS
+        from core.bot_utils import load_templates
 
         cfg = SIMPLE_EVENTS["confirm_popup"]
 

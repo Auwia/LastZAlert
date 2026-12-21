@@ -7,8 +7,8 @@ from datetime import datetime
 import subprocess
 import pytesseract
 
-from workflow_manager import WORKFLOW_MANAGER, Workflow
-from bot_utils import load_templates, match_any
+from core.workflow_manager import WORKFLOW_MANAGER, Workflow
+from core.bot_utils import load_templates, match_any
 
 ADB_CMD = "adb"
 

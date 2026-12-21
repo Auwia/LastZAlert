@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from game_calendar import game_weekday
+from core.game_calendar import game_weekday
 
 import time
 import re
@@ -10,7 +10,7 @@ import numpy as np
 from datetime import datetime
 from enum import Enum, auto
 
-from bot_utils import (
+from core.bot_utils import (
     adb_tap,
     adb_keyevent,
     crop_roi,
@@ -18,7 +18,7 @@ from bot_utils import (
     match_any,
 )
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 ACTION_DELAY = 1.8

@@ -11,9 +11,9 @@ import cv2
 import numpy as np
 import pytesseract
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from bot_utils import adb_tap
-from hero_settings import read_hero_upgrades
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import adb_tap
+from config.hero_settings import read_hero_upgrades
 
 
 # ============================================================

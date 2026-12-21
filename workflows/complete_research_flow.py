@@ -4,8 +4,8 @@
 import time
 from enum import Enum
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from bot_utils import load_templates, match_any, adb_tap
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import load_templates, match_any, adb_tap
 
 
 THR_COMPLETE_ICON = 0.95

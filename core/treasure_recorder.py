@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime
 
-from flow_control import is_treasure_record_enabled
+from core.flow_control import is_treasure_record_enabled
 
 
 RECORD_START_SECONDS = 30

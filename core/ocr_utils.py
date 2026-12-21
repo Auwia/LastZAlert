@@ -1,7 +1,7 @@
 import cv2
 import pytesseract
 import re
-from bot_utils import debug_save
+from core.bot_utils import debug_save
 
 DEBUG = True
 

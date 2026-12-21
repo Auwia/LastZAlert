@@ -1,4 +1,4 @@
-from game_calendar import game_time
+from core.game_calendar import game_time
 
 HERO_START_WINDOW_MINUTES = 10
 

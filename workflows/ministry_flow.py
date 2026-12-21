@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-from game_calendar import game_weekday
+from core.game_calendar import game_weekday
 import time
 import re
 import os
@@ -11,9 +11,9 @@ import subprocess
 from enum import Enum
 from typing import Optional
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from bot_utils import adb_tap, crop_roi, match_any, load_templates, load_image, adb_swipe
-from flow_control import get_all_ministry_states
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import adb_tap, crop_roi, match_any, load_templates, load_image, adb_swipe
+from core.flow_control import get_all_ministry_states
 
 # ============================================================
 # DEBUG
@@ -463,7 +463,7 @@ class MinistryFlow:
         return True
 
     def _match_immediate_appointment_popup(self, img):
-        from simple_events import SIMPLE_EVENTS
+        from core.simple_events import SIMPLE_EVENTS
 
         cfg = SIMPLE_EVENTS["confirm_popup"]
 
@@ -512,8 +512,8 @@ class MinistryFlow:
                     SCREENSHOT_LOCK = ctx["lock"]
                     load_image = ctx["load_image"]
 
-                    from simple_events import SIMPLE_EVENTS
-                    from bot_utils import match_any
+                    from core.simple_events import SIMPLE_EVENTS
+                    from core.bot_utils import match_any
     
                     with SCREENSHOT_LOCK:
                         img = load_image(SCREENSHOT_PATH)

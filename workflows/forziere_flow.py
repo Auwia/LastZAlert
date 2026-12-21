@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 
 import time
-import bot_utils
+import core.bot_utils as bot_utils
 
 from enum import Enum
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from ocr_utils import read_timer_seconds
-from bot_utils import (
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.ocr_utils import read_timer_seconds
+from core.bot_utils import (
     crop_roi,
     match_any,
     adb_tap,

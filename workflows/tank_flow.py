@@ -9,8 +9,8 @@ from enum import Enum, auto
 
 import cv2
 
-from bot_utils import adb_tap, adb_swipe
-from workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.bot_utils import adb_tap, adb_swipe
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 BASE_DIR = str(PROJECT_ROOT)

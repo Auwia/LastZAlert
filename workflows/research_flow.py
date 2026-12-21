@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-from game_calendar import game_weekday
+from core.game_calendar import game_weekday
 
 import cv2
 import numpy as np
@@ -10,9 +10,9 @@ import time
 from datetime import datetime
 from enum import Enum
 
-from workflow_manager import Workflow, WORKFLOW_MANAGER
-from flow_control import get_research_flow_mode
-from bot_utils import load_templates, match_any, adb_tap, adb_swipe
+from core.workflow_manager import Workflow, WORKFLOW_MANAGER
+from core.flow_control import get_research_flow_mode
+from core.bot_utils import load_templates, match_any, adb_tap, adb_swipe
 
 # ============================================================
 # CONFIG
@@ -777,7 +777,7 @@ class ResearchFlow:
 
             # Image scan: preserve template-based priorities.
             # Check every priority on the current visible screen.
-            from flow_control import get_research_priority
+            from core.flow_control import get_research_priority
 
             preferred = get_research_priority()
 

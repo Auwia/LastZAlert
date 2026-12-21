@@ -6,9 +6,9 @@ import os
 import time
 from enum import Enum
 
-from workflow_manager import WORKFLOW_MANAGER, Workflow
-from flow_control import get_all_rally_monster_states
-from bot_utils import (
+from core.workflow_manager import WORKFLOW_MANAGER, Workflow
+from core.flow_control import get_all_rally_monster_states
+from core.bot_utils import (
     crop_roi,
     match_any,
     tap_match_in_fullscreen,
