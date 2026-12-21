@@ -23,6 +23,8 @@ from workflows.truck_flow import TruckFlow
 from workflows.kill_zombie_flow import KillZombieFlow
 from workflows.vault_flow import VaultFlow
 from workflows.donation_flow import DonationFlow
+from workflows.xmas_flow import XmasFlow
+from workflows.troops_flow import TroopsFlow
 from workflows.forziere_flow import ForziereFlow
 from workflows.heal_flow import HealFlow
 from workflows.hero_flow import HeroFlow
@@ -234,6 +236,8 @@ flows = {
     "kill_zombie": None,
     "vault": None,
     "donation": None,
+    "xmas": None,
+    "troops": None,
     "ministry": None,
     "forziere": None,
     "hero": None,
@@ -1276,6 +1280,26 @@ def truck_tick(img=None) -> None:
         flow.step(img)
 
 
+def troops_tick(img=None) -> None:
+    flow = flows.get("troops")
+    if flow is None:
+        return
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+    if img is not None:
+        flow.step(img)
+
+
+def xmas_tick(img=None) -> None:
+    flow = flows.get("xmas")
+    if flow is None:
+        return
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+    if img is not None:
+        flow.step(img)
+
+
 def donation_tick(img=None) -> None:
     flow = flows.get("donation")
 
@@ -1871,6 +1895,8 @@ def any_workflow_active() -> bool:
         for flow in (
             Workflow.GENERIC,
             Workflow.DONATION,
+            Workflow.XMAS,
+            Workflow.TROOPS,
             Workflow.COMPLETE_RESEARCH,
             Workflow.RESEARCH,
             Workflow.RALLY,
@@ -1998,6 +2024,8 @@ def init_flows():
         log_event,
         hq_visible=hq_view_visible,
     )
+    flows["xmas"] = XmasFlow(log_event)
+    flows["troops"] = TroopsFlow(log_event, hq_visible=hq_view_visible)
     flows["donation"] = DonationFlow(
         log_event,
         get_video_stream=lambda: _video_stream
@@ -2140,6 +2168,40 @@ def maybe_trigger_bounty(img=None) -> None:
     )
 
     flow.trigger()
+
+def maybe_trigger_troops(img=None) -> None:
+    if not is_flow_enabled("troops"):
+        return
+
+    flow = flows.get("troops")
+    if flow is None or flow.state.name != "IDLE":
+        return
+
+    if not flow.ready or not flow._in_schedule():
+        return
+
+    if not can_start_common(Workflow.TROOPS):
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.trigger(img)
+
+
+def maybe_trigger_xmas() -> None:
+    if not is_flow_enabled("xmas"):
+        return
+    flow = flows.get("xmas")
+    if flow is None or not flow.ready or flow.state.name != "IDLE":
+        return
+    if time.time() < flow.next_allowed:
+        return
+    if not can_start_common(Workflow.XMAS):
+        return
+    flow.trigger()
+
 
 def maybe_trigger_donation() -> None:
     global _last_donation_main_trigger
@@ -2420,6 +2482,12 @@ def screenshot_driven_run_active_workflow(
     elif active == Workflow.TRUCK:
         timed_tick("TRUCK", truck_tick, img)
 
+    elif active == Workflow.TROOPS:
+        timed_tick("TROOPS", troops_tick, img)
+
+    elif active == Workflow.XMAS:
+        timed_tick("XMAS", xmas_tick, img)
+
     elif active == Workflow.DONATION:
         timed_tick("DONATION", donation_tick, img)
 
@@ -2527,6 +2595,8 @@ def run_screenshot_driven_engine(
         Workflow.DESTROYER,
         Workflow.HEAL,
         Workflow.DONATION,
+        Workflow.XMAS,
+        Workflow.TROOPS,
         Workflow.MINISTRY,
         Workflow.FORZIERE,
         Workflow.GENERIC,
@@ -2652,6 +2722,12 @@ def run_screenshot_driven_engine(
                 heal_flow,
                 img
             )
+
+        elif workflow == Workflow.TROOPS:
+            maybe_trigger_troops(img)
+
+        elif workflow == Workflow.XMAS:
+            maybe_trigger_xmas()
 
         elif workflow == Workflow.DONATION:
             maybe_trigger_donation()
@@ -2828,6 +2904,12 @@ def main() -> None:
     
                 maybe_trigger_donation()
                 timed_tick("DONATION", donation_tick)
+
+                maybe_trigger_xmas()
+                timed_tick("XMAS", xmas_tick)
+
+                maybe_trigger_troops()
+                timed_tick("TROOPS", troops_tick)
     
                 maybe_trigger_ministry()
                 timed_tick("MINISTRY", ministry_tick)

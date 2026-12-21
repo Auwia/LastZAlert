@@ -15,6 +15,8 @@ FLOW_NAMES = (
     "hq",
     "heal",
     "donation",
+    "xmas",
+    "troops",
     "ministry",
     "forziere",
     "generic",

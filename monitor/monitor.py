@@ -817,6 +817,18 @@ HTML = """<!doctype html>
           </button>
 
           <label class="flow-switch">
+            <span>TROOPS</span>
+            <input id="troopsSwitch" type="checkbox"
+                   onchange="confirmFlowChange('troops', this)">
+          </label>
+
+          <label class="flow-switch">
+            <span>XMAS</span>
+            <input id="xmasSwitch" type="checkbox"
+                   onchange="confirmFlowChange('xmas', this)">
+          </label>
+
+          <label class="flow-switch">
             <span>DONATION</span>
             <input id="donationSwitch" type="checkbox"
                    onchange="confirmFlowChange('donation', this)">
@@ -1030,6 +1042,8 @@ HTML = """<!doctype html>
       destroyer: document.getElementById("destroyerSwitch"),
       heal: document.getElementById("healSwitch"),
       donation: document.getElementById("donationSwitch"),
+      xmas: document.getElementById("xmasSwitch"),
+      troops: document.getElementById("troopsSwitch"),
       truck: document.getElementById("truckSwitch"),
       kill_zombie: document.getElementById("killZombieSwitch"),
       vault: document.getElementById("vaultSwitch"),

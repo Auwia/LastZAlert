@@ -353,6 +353,7 @@ def _load_ministry_templates():
         "sec_science":         load_templates(str(TEMPLATES_DIR / "ministry/sec_science.png")),
         "apply":               load_templates(str(TEMPLATES_DIR / "ministry/apply.png")),
         "confirm":             load_templates(str(TEMPLATES_DIR / "ministry/confirm.png")),
+        "confirm_empty":       load_templates(str(TEMPLATES_DIR / "ministry/confirm_empty.png")),
         "sec_constr_title":    load_templates(str(TEMPLATES_DIR / "ministry/sec_constr_title.png")),
         "sec_science_title":   load_templates(str(TEMPLATES_DIR / "ministry/sec_science_title.png")),
         "go_hq":               load_templates(str(TEMPLATES_DIR / "ministry/go_hq.png")),
@@ -1764,7 +1765,21 @@ class MinistryFlow:
                 return
         
             # caso 3: compare davvero il bottone Confirm
-            if self._tap_template(img, "confirm", MinistryState.READ_APPLICATION_NOTE):
+            confirmed = self._tap_template(
+                img, "confirm", MinistryState.READ_APPLICATION_NOTE
+            )
+
+            if not confirmed:
+                roi, coords = crop_roi(img, (0.04, 0.53, 0.51, 0.65))
+                confirmed = self._tap_template(
+                    roi,
+                    "confirm_empty",
+                    MinistryState.READ_APPLICATION_NOTE,
+                    offset=coords[:2],
+                    score_thr=0.90
+                )
+
+            if confirmed:
                 # siamo arrivati alla fase finale: non voglio che il watchdog globale
                 # scatti prima dell'OCR della application note
                 self.started_ts = time.time()

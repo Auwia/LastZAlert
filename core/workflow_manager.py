@@ -20,6 +20,8 @@ class Workflow(IntEnum):
     KILL_ZOMBIE = 15
     VAULT = 16
     DESTROYER = 17
+    XMAS = 18
+    TROOPS = 19
 
 class WorkflowManager:
     def __init__(self):
