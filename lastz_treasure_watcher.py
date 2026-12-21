@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 from datetime import datetime
+from game_calendar import game_day_key, zombie_tank_schedule_active
 from typing import List, Tuple
 
 import cv2
@@ -15,10 +16,14 @@ import requests
 from config import DISCORD_WEBHOOK_URL
 
 from bounty_flow import BountyFlow
+from truck_flow import TruckFlow
+from kill_zombie_flow import KillZombieFlow
+from vault_flow import VaultFlow
 from donation_flow import DonationFlow
 from forziere_flow import ForziereFlow
 from heal_flow import HealFlow
 from hero_flow import HeroFlow
+from hero_schedule import hero_slot_key
 from ministry_flow import MinistryFlow
 from rally_flow import RallyFlow, RALLY_TRIGGER_ROI
 from research_flow import ResearchFlow
@@ -67,28 +72,14 @@ SCREENSHOT_DRIVEN_DELAY_SEC = 0.30
 
 # ============================================================
 # HERO SCHEDULE
-# lunedì / venerdì / domenica alle 03:50 localtime
 # ============================================================
 
-HERO_RUN_WEEKDAYS = {0, 4, 6}
-# datetime.weekday():
-# 0 = lunedì
-# 4 = venerdì
-# 6 = domenica
-
-HERO_RUN_HOUR = 3
-HERO_RUN_MINUTE = 50
-
-# Se alle 03:50 un altro workflow è attivo,
-# HERO ha fino alle 03:59 per partire appena il bot torna libero.
-HERO_START_WINDOW_MINUTES = 10
-
-# Memorizza l'ultimo giorno completato per evitare doppie esecuzioni.
 HERO_LAST_RUN_PATH = os.path.join(BASE_DIR, "hero_last_run.txt")
+HERO_ACTIVE_SLOT = None
 
 ENABLE_MULTI_RESOURCE_COLLECTION = True
 
-# TANK: domenica dalle 04:15 alle 04:59.
+# TANK: same daily schedule as KILL ZOMBIE.
 ENABLE_TANK_FLOW = True
 TANK_LAST_RUN_PATH = os.path.join(BASE_DIR, "tank_last_run.txt")
 
@@ -96,13 +87,13 @@ TANK_LAST_RUN_PATH = os.path.join(BASE_DIR, "tank_last_run.txt")
 def _tank_already_ran_today(now):
     try:
         with open(TANK_LAST_RUN_PATH, encoding="utf-8") as f:
-            return f.read().strip() == now.strftime("%Y-%m-%d")
+            return f.read().strip() == game_day_key(now)
     except FileNotFoundError:
         return False
 
 
 def _mark_tank_completed_today():
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = game_day_key()
     with open(TANK_LAST_RUN_PATH, "w", encoding="utf-8") as f:
         f.write(today + "\n")
     log_event(f"[TANK] completed today={today}")
@@ -235,6 +226,9 @@ TREASURE_TEMPLATES = []
 
 flows = {
     "bounty": None,
+    "truck": None,
+    "kill_zombie": None,
+    "vault": None,
     "donation": None,
     "ministry": None,
     "forziere": None,
@@ -1238,6 +1232,45 @@ def bounty_tick(img=None) -> None:
 
     flow.step(img)
 
+def vault_tick(img=None) -> None:
+
+    flow = flows.get("vault")
+
+    if flow is None:
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.step(img)
+
+
+def kill_zombie_tick(img=None) -> None:
+    flow = flows.get("kill_zombie")
+
+    if flow is None:
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.step(img)
+
+
+def truck_tick(img=None) -> None:
+    flow = flows.get("truck")
+    if flow is None:
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.step(img)
+
+
 def donation_tick(img=None) -> None:
     flow = flows.get("donation")
 
@@ -1282,7 +1315,7 @@ def tank_tick(img=None) -> None:
 
 
 def maybe_trigger_tank(img=None) -> None:
-    if not ENABLE_TANK_FLOW:
+    if not ENABLE_TANK_FLOW or not is_flow_enabled("tank"):
         return
 
     flow = flows.get("tank")
@@ -1291,10 +1324,7 @@ def maybe_trigger_tank(img=None) -> None:
 
     now = datetime.now()
 
-    if now.weekday() != 6:
-        return
-
-    if now.hour != 4 or now.minute < 15:
+    if not zombie_tank_schedule_active(now):
         return
 
     if _tank_already_ran_today(now):
@@ -1800,6 +1830,9 @@ def any_workflow_active() -> bool:
             Workflow.HQ,
             Workflow.HERO,
             Workflow.BOUNTY,
+            Workflow.TRUCK,
+            Workflow.KILL_ZOMBIE,
+            Workflow.VAULT,
         )
     )
 
@@ -1811,52 +1844,69 @@ def can_start_common(flow: Workflow) -> bool:
     return WORKFLOW_MANAGER.can_run(flow) and no_workflow_active()
 
 
-def _hero_today_key(now=None) -> str:
-    now = now or datetime.now()
-    return now.strftime("%Y-%m-%d")
+def _hero_today_key(now=None):
+    return hero_slot_key(now)
 
 
 def _hero_already_ran_today(now=None) -> bool:
-    today = _hero_today_key(now)
+
+    slot = hero_slot_key(now)
+
+    if slot is None:
+        return False
 
     try:
         with open(HERO_LAST_RUN_PATH, "r", encoding="utf-8") as f:
-            return f.read().strip() == today
+            return slot in f.read().splitlines()
 
     except FileNotFoundError:
         return False
 
     except Exception as exc:
         log_event(f"[HERO] errore lettura last-run: {exc}")
-        return False
+        return True
+
 
 def _mark_hero_completed_today() -> None:
-    today = _hero_today_key()
+
+    global HERO_ACTIVE_SLOT
+
+    slot = HERO_ACTIVE_SLOT
+
+    if slot is None:
+        log_event("[HERO] no active slot to mark")
+        return
 
     try:
-        with open(HERO_LAST_RUN_PATH, "w", encoding="utf-8") as f:
-            f.write(today)
 
-        log_event(f"[HERO] run completato e marcato: {today}")
+        try:
+            with open(HERO_LAST_RUN_PATH, encoding="utf-8") as f:
+                slots = f.read().splitlines()
+        except FileNotFoundError:
+            slots = []
+
+        if slot not in slots:
+            slots.append(slot)
+
+        tmp = HERO_LAST_RUN_PATH + ".tmp"
+
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(slots[-32:]) + "\n")
+
+        os.replace(tmp, HERO_LAST_RUN_PATH)
+
+        log_event(f"[HERO] completed slot={slot}")
 
     except Exception as exc:
         log_event(f"[HERO] errore scrittura last-run: {exc}")
 
+    finally:
+        HERO_ACTIVE_SLOT = None
+
 
 def _hero_in_start_window(now=None) -> bool:
-    now = now or datetime.now()
+    return hero_slot_key(now) is not None
 
-    if now.weekday() not in HERO_RUN_WEEKDAYS:
-        return False
-
-    now_minutes = now.hour * 60 + now.minute
-    start_minutes = HERO_RUN_HOUR * 60 + HERO_RUN_MINUTE
-
-    return (
-        start_minutes
-        <= now_minutes
-        < start_minutes + HERO_START_WINDOW_MINUTES
-    )
 
 def init_research_flow():
     try:
@@ -1884,6 +1934,18 @@ def load_runtime_templates() -> None:
 
 def init_flows():
     flows["bounty"] = BountyFlow(log_event)
+    flows["truck"] = TruckFlow(
+        log_event,
+        hq_visible=hq_view_visible,
+    )
+    flows["kill_zombie"] = KillZombieFlow(
+        log_event,
+        hq_visible=hq_view_visible,
+    )
+    flows["vault"] = VaultFlow(
+        log_event,
+        hq_visible=hq_view_visible,
+    )
     flows["donation"] = DonationFlow(
         log_event,
         get_video_stream=lambda: _video_stream
@@ -1913,6 +1975,67 @@ def init_flows():
     flows["research"] = init_research_flow()
     flows["complete_research"] = CompleteResearchFlow(log_event)
     return HealFlow(log_event)
+
+def maybe_trigger_vault(img=None) -> None:
+
+    if not is_flow_enabled("vault"):
+        return
+
+    flow = flows.get("vault")
+
+    if flow is None or flow.state.name != "IDLE":
+        return
+
+    if not can_start_common(Workflow.VAULT):
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.trigger(img)
+
+
+def maybe_trigger_kill_zombie(img=None) -> None:
+    if not is_flow_enabled("kill_zombie"):
+        return
+
+    flow = flows.get("kill_zombie")
+
+    if flow is None or flow.state.name != "IDLE":
+        return
+
+    if not flow._in_schedule():
+        return
+
+    if not can_start_common(Workflow.KILL_ZOMBIE):
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.trigger(img)
+
+
+def maybe_trigger_truck(img=None) -> None:
+    if not is_flow_enabled("truck"):
+        return
+
+    flow = flows.get("truck")
+
+    if flow is None or flow.state.name != "IDLE":
+        return
+
+    if not can_start_common(Workflow.TRUCK):
+        return
+
+    if img is None:
+        img = load_latest_frame(SCREENSHOT_PATH)
+
+    if img is not None:
+        flow.trigger(img)
+
 
 def maybe_trigger_bounty(img=None) -> None:
     if not is_flow_enabled("bounty"):
@@ -2039,6 +2162,7 @@ def maybe_trigger_forziere(img=None) -> None:
         flow.trigger()
 
 def maybe_trigger_hero() -> None:
+    global HERO_ACTIVE_SLOT
     if not is_flow_enabled("hero"):
         return
     flow = flows.get("hero")
@@ -2048,18 +2172,19 @@ def maybe_trigger_hero() -> None:
 
     now = datetime.now()
 
-    # Solo lunedì / venerdì / domenica,
-    # nella finestra 03:50 -> 03:59.
-    if not _hero_in_start_window(now):
+    slot = hero_slot_key(now)
+    if slot is None:
         return
 
-    # Già completato oggi.
+    # Current slot already completed.
     if _hero_already_ran_today(now):
         return
 
     # Deve iniziare solo quando nessun altro workflow è attivo.
     if not can_start_common(Workflow.HERO):
         return
+
+    HERO_ACTIVE_SLOT = slot
 
     if flow.trigger():
         log_event(
@@ -2208,6 +2333,15 @@ def screenshot_driven_run_active_workflow(
     elif active == Workflow.BOUNTY:
         timed_tick("BOUNTY", bounty_tick, img)
 
+    elif active == Workflow.VAULT:
+        timed_tick("VAULT", vault_tick, img)
+
+    elif active == Workflow.KILL_ZOMBIE:
+        timed_tick("KILL-ZOMBIE", kill_zombie_tick, img)
+
+    elif active == Workflow.TRUCK:
+        timed_tick("TRUCK", truck_tick, img)
+
     elif active == Workflow.DONATION:
         timed_tick("DONATION", donation_tick, img)
 
@@ -2321,6 +2455,9 @@ def run_screenshot_driven_engine(
         Workflow.RALLY,
         Workflow.HERO,
         Workflow.BOUNTY,
+        Workflow.TRUCK,
+        Workflow.VAULT,
+        Workflow.KILL_ZOMBIE,
         Workflow.WORKERS,
     ]
 
@@ -2460,6 +2597,15 @@ def run_screenshot_driven_engine(
         elif workflow == Workflow.HERO:
             maybe_trigger_hero()
 
+        elif workflow == Workflow.VAULT:
+            maybe_trigger_vault(img)
+
+        elif workflow == Workflow.KILL_ZOMBIE:
+            maybe_trigger_kill_zombie(img)
+
+        elif workflow == Workflow.TRUCK:
+            maybe_trigger_truck(img)
+
         elif workflow == Workflow.BOUNTY:
             maybe_trigger_bounty(img)
 
@@ -2585,6 +2731,15 @@ def main() -> None:
                 maybe_trigger_hero()
                 timed_tick("HERO", hero_tick)
     
+                maybe_trigger_truck()
+                timed_tick("TRUCK", truck_tick)
+
+                maybe_trigger_vault()
+                timed_tick("VAULT", vault_tick)
+
+                maybe_trigger_kill_zombie()
+                timed_tick("KILL-ZOMBIE", kill_zombie_tick)
+
                 maybe_trigger_bounty()
                 timed_tick("BOUNTY", bounty_tick)
     
