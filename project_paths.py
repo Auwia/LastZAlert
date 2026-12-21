@@ -19,3 +19,13 @@ LOGS_DIR = PROJECT_ROOT / "logs"
 ANDROID_TOOLS_DIR = PROJECT_ROOT / "android_tools"
 
 ENV_FILE = PROJECT_ROOT / ".env"
+
+
+def template_path(path):
+    """Resolve template paths against the templates directory."""
+    path = Path(path)
+
+    if path.is_absolute():
+        return str(path)
+
+    return str(TEMPLATES_DIR / path)

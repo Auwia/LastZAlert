@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from project_paths import TEMPLATES_DIR
 import re, os
 import cv2
 import numpy as np
@@ -254,14 +255,14 @@ def clean_reward_text(txt):
 # TEMPLATES
 # =========================
 CHESTS = [
-    ("question_marked", load_png("chests/01.question_marked.png")),
-    ("honor_crate",     load_png("chests/02.hero_battlefield_honor_crate.png")),
-    ("treasure_hunt",   load_png("chests/03.treasure_hunt.png")),
-    ("dual_master",     load_png("chests/04.dual_master_supply_box.png")),
+    ("question_marked", load_png(str(TEMPLATES_DIR / "chests/01.question_marked.png"))),
+    ("honor_crate",     load_png(str(TEMPLATES_DIR / "chests/02.hero_battlefield_honor_crate.png"))),
+    ("treasure_hunt",   load_png(str(TEMPLATES_DIR / "chests/03.treasure_hunt.png"))),
+    ("dual_master",     load_png(str(TEMPLATES_DIR / "chests/04.dual_master_supply_box.png"))),
 ]
 
-TPL_USE   = load_png("use_button/use_blue.png")
-TPL_CONGR = load_png("reward_popup/congratulations.png")
+TPL_USE   = load_png(str(TEMPLATES_DIR / "use_button/use_blue.png"))
+TPL_CONGR = load_png(str(TEMPLATES_DIR / "reward_popup/congratulations.png"))
 
 # =========================
 # MAIN

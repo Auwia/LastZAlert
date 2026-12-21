@@ -222,7 +222,7 @@ debug
 /logs/
 
 # Research template backups
-/research/backup/
+/templates/research/backup/
 
 # Local TouchGrab preference
 /touch_grab_enabled.txt

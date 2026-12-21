@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 import time
 from enum import Enum
 
@@ -39,13 +40,13 @@ class CompleteResearchFlow:
 
         self.templates = {
             "complete_icon": load_templates(
-                "research/research_complete.png"
+                str(TEMPLATES_DIR / "research/research_complete.png")
             ),
             "complete_button": load_templates(
-                "research/button_complete.png"
+                str(TEMPLATES_DIR / "research/button_complete.png")
             ),
             "free_button": load_templates(
-                "research/free_research.png"
+                str(TEMPLATES_DIR / "research/free_research.png")
             ),
         }
 

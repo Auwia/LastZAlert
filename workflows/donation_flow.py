@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from project_paths import TEMPLATES_DIR
 import time
 import re
 import os
@@ -98,11 +99,11 @@ def _load_donation_templates():
         return load_templates(path2)
 
     return {
-        "alliance_icon":   pick("donation/alliance_icon.png",   "alliance_icon.png"),
-        "alliance_button": pick("donation/alliance_button.png", "alliance_button.png"),
-        "recommended":     pick("donation/recommended.png",     "recommended.png"),
-        "donate_button":   pick("donation/donate_button.png",   "donate_button.png"),
-        "donate_yellow": load_templates("donation/donate_yellow.png"),
+        "alliance_icon":   pick(str(TEMPLATES_DIR / "donation/alliance_icon.png"),   "alliance_icon.png"),
+        "alliance_button": pick(str(TEMPLATES_DIR / "donation/alliance_button.png"), "alliance_button.png"),
+        "recommended":     pick(str(TEMPLATES_DIR / "donation/recommended.png"),     "recommended.png"),
+        "donate_button":   pick(str(TEMPLATES_DIR / "donation/donate_button.png"),   "donate_button.png"),
+        "donate_yellow": load_templates(str(TEMPLATES_DIR / "donation/donate_yellow.png")),
     }
 
 # ============================================================

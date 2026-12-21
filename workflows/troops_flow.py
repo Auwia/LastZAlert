@@ -3,6 +3,7 @@
 
 """Troops training workflow for LastZAlert."""
 
+from project_paths import TEMPLATES_DIR
 import os
 import time
 from datetime import datetime
@@ -81,7 +82,7 @@ class TroopsFlow:
         self.last_progress = time.monotonic()
 
         self.templates = {
-            "replenish": load_templates("research/replenish.png"),
+            "replenish": load_templates(str(TEMPLATES_DIR / "research/replenish.png")),
         }
 
         self.log("[TROOPS] initialized (disabled)")

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import os
 import time
@@ -19,7 +20,7 @@ from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 ADB_CMD = "adb"
 
 BASE_DIR = str(PROJECT_ROOT)
-BOUNTY_DIR = os.path.join(BASE_DIR, "bounty")
+BOUNTY_DIR = os.path.join(TEMPLATES_DIR, "bounty")
 
 THR_BOUNTY = 0.985
 THR_CLAIM = 0.80

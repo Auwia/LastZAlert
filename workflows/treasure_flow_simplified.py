@@ -1,3 +1,4 @@
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import os
 import time
@@ -16,7 +17,7 @@ ADB_CMD = "adb"
 # TEMPLATE DIR
 # =========================
 SCRIPT_DIR = str(PROJECT_ROOT)
-BASE_DIR = "treasure_flow"
+BASE_DIR = str(TEMPLATES_DIR / "treasure_flow")
 
 CHAT_LINK_DIR = os.path.join(BASE_DIR, "chat_link")
 CHAT_UI_DIR = os.path.join(BASE_DIR, "chat_ui")

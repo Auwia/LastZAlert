@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 import time
 import core.bot_utils as bot_utils
 
@@ -61,10 +62,10 @@ class ForziereFlow:
         self.claim_wait_start = 0.0
 
         self.templates = {
-            "exploration": load_templates("exploration"),
-            "forziere_full": load_templates("forziere"),
-            "collect": load_templates("collect_button"),
-            "claim": load_templates("claim_button"),      # pulsante CLAIM
+            "exploration": load_templates(str(TEMPLATES_DIR / "exploration")),
+            "forziere_full": load_templates(str(TEMPLATES_DIR / "forziere")),
+            "collect": load_templates(str(TEMPLATES_DIR / "collect_button")),
+            "claim": load_templates(str(TEMPLATES_DIR / "claim_button")),      # pulsante CLAIM
         }
 
         self.log("[FORZIERE-FLOW] inizializzato")

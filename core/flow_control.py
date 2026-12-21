@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 from pathlib import Path
 
@@ -228,7 +229,7 @@ def get_all_ministry_states() -> dict:
 import json
 import threading
 
-RALLY_MONSTERS_DIR = BASE_DIR / "rally" / "monsters"
+RALLY_MONSTERS_DIR = TEMPLATES_DIR / "rally" / "monsters"
 RALLY_MONSTERS_CONFIG = BASE_DIR / "rally_monsters_enabled.json"
 _RALLY_MONSTERS_LOCK = threading.RLock()
 

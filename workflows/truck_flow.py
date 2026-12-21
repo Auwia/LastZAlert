@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from project_paths import TEMPLATES_DIR
 from core.game_calendar import game_weekday
 
 import time
@@ -97,7 +98,7 @@ class TruckFlow:
         self.state_since = 0
 
         self.templates = {
-            name: load_templates(f"truck/{name}.png")
+            name: load_templates(str(TEMPLATES_DIR / f"truck/{name}.png"))
             for name in THRESHOLDS
         }
 

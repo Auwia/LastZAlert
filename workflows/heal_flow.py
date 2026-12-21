@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 import time
 import os
 from enum import Enum
@@ -88,8 +89,8 @@ class HealFlow:
         self._load_heal_batch(force=True)
 
         self.templates = {
-            "hospital": load_templates("hospital"),
-            "replenish": load_templates("research/replenish.png"),
+            "hospital": load_templates(str(TEMPLATES_DIR / "hospital")),
+            "replenish": load_templates(str(TEMPLATES_DIR / "research/replenish.png")),
         }
 
         self.wait_after_heal_ts = 0.0

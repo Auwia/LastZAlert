@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 import cv2
 import os
 import time
@@ -150,12 +151,12 @@ class RallyFlow:
         self.state_started_at = 0
         self.pending_add_tap = None
 
-        self.trigger_templates = load_templates("rally/trigger")
-        self.monster_templates = load_templates("rally/monsters")
-        self.add_templates = load_templates("rally/add")
-        self.march_templates = load_templates("rally/march")
-        self.confirm_templates = load_templates("rally/confirm")
-        self.team_details_templates = load_templates("rally/team_details")
+        self.trigger_templates = load_templates(str(TEMPLATES_DIR / "rally/trigger"))
+        self.monster_templates = load_templates(str(TEMPLATES_DIR / "rally/monsters"))
+        self.add_templates = load_templates(str(TEMPLATES_DIR / "rally/add"))
+        self.march_templates = load_templates(str(TEMPLATES_DIR / "rally/march"))
+        self.confirm_templates = load_templates(str(TEMPLATES_DIR / "rally/confirm"))
+        self.team_details_templates = load_templates(str(TEMPLATES_DIR / "rally/team_details"))
 
     def _match_add_in_slot(self, img, frac):
         fx, fy = frac
@@ -274,7 +275,7 @@ class RallyFlow:
         if self.state == RallyState.FIND_MONSTER:
 
             # Refresh templates and filter by frontend selection.
-            self.monster_templates = load_templates("rally/monsters")
+            self.monster_templates = load_templates(str(TEMPLATES_DIR / "rally/monsters"))
             monster_states = get_all_rally_monster_states()
 
             enabled_templates = [

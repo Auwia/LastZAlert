@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR, template_path
 from project_paths import PROJECT_ROOT
 import os
 import re
@@ -35,7 +36,7 @@ ADB_CMD = "adb"
 #   helicopter/        (template elicottero in fiamme / elicottero)
 #   magnifier/         (template lente)
 #   march/             (template bottone March)
-TEMPL_DIR = "treasure_flow"
+TEMPL_DIR = str(TEMPLATES_DIR / "treasure_flow")
 CHAT_LINK_DIR   = os.path.join(TEMPL_DIR, "chat_link")
 HELI_DIR        = os.path.join(TEMPL_DIR, "helicopter")
 MAGNIFIER_DIR   = os.path.join(TEMPL_DIR, "magnifier")
@@ -147,6 +148,7 @@ def crop_roi(img, roi_frac: Tuple[float, float, float, float]):
     return img[ys:ye, xs:xe], (xs, ys, xe, ye)
 
 def load_templates_from_dir(directory: str) -> List[Tuple[str, np.ndarray]]:
+    directory = template_path(directory)
     templates = []
     if not os.path.isdir(directory):
         return templates
@@ -991,7 +993,7 @@ class TreasureFlow:
         if self.state == FlowState.IN_TEAM_FIND_MARCH:
             # Verifica che almeno una macchina sia libera (icona Z).
             car_sleep_path = os.path.join(
-                str(PROJECT_ROOT),
+                TEMPLATES_DIR,
                 "treasure_flow", "car_sleep", "car_sleep.png"
             )
             car_sleep = cv2.imread(car_sleep_path)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import os
 import time
@@ -14,7 +15,7 @@ from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 BASE_DIR = str(PROJECT_ROOT)
-TEMPLATE_DIR = os.path.join(BASE_DIR, "tank_flow")
+TEMPLATE_DIR = os.path.join(TEMPLATES_DIR, "tank_flow")
 
 THR_LADY = 0.75
 THR_CONGRATS = 0.75

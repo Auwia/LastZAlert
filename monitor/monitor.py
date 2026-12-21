@@ -24,6 +24,7 @@ from config.donation_settings import (
     write_donation_settings,
 )
 
+from project_paths import TEMPLATES_DIR
 from core.flow_control import (
     FLOW_NAMES,
     MINISTRY_NAMES,
@@ -56,7 +57,7 @@ PORT = 8000
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 IMAGE_PATH = BASE_DIR / "debug" / "screen_treasure.png"
-ICON_TEMPLATE_PATH = BASE_DIR / "boot" / "boot_icon.png"
+ICON_TEMPLATE_PATH = TEMPLATES_DIR / "boot" / "boot_icon.png"
 HEAL_BATCH_PATH = BASE_DIR / "heal_batch.txt"
 
 # Modalità controllo:

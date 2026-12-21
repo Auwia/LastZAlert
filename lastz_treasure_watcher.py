@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR, template_path
 from project_paths import PROJECT_ROOT
 import os
 import subprocess
@@ -117,9 +118,9 @@ SCREENSHOT_IDLE_INTERVAL_SEC = 1.20
 MAIN_LOOP_ACTIVE_SLEEP_SEC = 0.08
 MAIN_LOOP_IDLE_SLEEP_SEC = 0.80
 
-TEMPLATES_TREASURES_DIR = os.path.join(BASE_DIR, "treasures")
-TEMPLATES_HEAL_DIR = os.path.join(BASE_DIR, "heal")
-TEMPLATES_HQ_UPGRADE_DIR = os.path.join(BASE_DIR, "hq_upgrade")
+TEMPLATES_TREASURES_DIR = os.path.join(TEMPLATES_DIR, "treasures")
+TEMPLATES_HEAL_DIR = os.path.join(TEMPLATES_DIR, "heal")
+TEMPLATES_HQ_UPGRADE_DIR = os.path.join(TEMPLATES_DIR, "hq_upgrade")
 
 MATCH_THRESHOLD_TREASURE = 0.75
 MATCH_THRESHOLD_HEAL = 0.85
@@ -148,11 +149,11 @@ RESOURCE_EVENTS = {"wood", "meal", "electricity", "alloy", "zelt", "experience"}
 MULTI_RESOURCE_BLOCK_SECONDS = 1
 
 MINISTRY_BLOCKER_ICON_DIR = os.path.join(
-    BASE_DIR,
+    TEMPLATES_DIR,
     "ministry",
     "blocker_icons",
 )
-HQ_VIEW_DIR = os.path.join(BASE_DIR, "ministry", "hq_view")
+HQ_VIEW_DIR = os.path.join(TEMPLATES_DIR, "ministry", "hq_view")
 
 MINISTRY_BLOCKER_THRESHOLD = 0.80
 
@@ -340,6 +341,7 @@ def crop_roi(img, roi_frac: Tuple[float, float, float, float]):
 
 
 def load_templates_from_dir(directory: str) -> List[Tuple[str, np.ndarray]]:
+    directory = template_path(directory)
     templates = []
     if not os.path.isdir(directory):
         log_event(f"[!] Directory '{directory}' non trovata.")

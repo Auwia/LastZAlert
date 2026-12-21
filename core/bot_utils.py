@@ -1,4 +1,5 @@
 # bot_utils.py
+from project_paths import template_path
 import os
 import cv2
 import numpy as np
@@ -59,6 +60,7 @@ def load_templates(path: str):
     Se path è un file: carica solo quel file.
     Ritorna lista di tuple (name, img).
     """
+    path = template_path(path)
     templates = []
 
     if os.path.isdir(path):

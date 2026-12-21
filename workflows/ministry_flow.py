@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from project_paths import TEMPLATES_DIR
 from core.game_calendar import game_weekday
 import time
 import re
@@ -341,23 +342,23 @@ def adb_keyevent(code: int):
 
 def _load_ministry_templates():
     return {
-        "map":                 load_templates("ministry/map.png"),
-        "search":              load_templates("ministry/search.png"),
-        "special":             load_templates("ministry/special.png"),
-        "go_capital":          load_templates("ministry/go_capital.png"),
-        "pres_palace":         load_templates("ministry/pres_palace.png"),
-        "position":            load_templates("ministry/position.png"),
-        "sec_constr":          load_templates("ministry/sec_construction.png"),
-        "sec_agriculture":     load_templates("ministry/sec_agriculture.png"),
-        "sec_science":         load_templates("ministry/sec_science.png"),
-        "apply":               load_templates("ministry/apply.png"),
-        "confirm":             load_templates("ministry/confirm.png"),
-        "sec_constr_title":    load_templates("ministry/sec_constr_title.png"),
-        "sec_science_title":   load_templates("ministry/sec_science_title.png"),
-        "go_hq":               load_templates("ministry/go_hq.png"),
-        "nickname":            load_templates("ministry/nickname_auwia81.png"),
-        "science_icon":        load_templates("ministry/science_icon/science_icon.png"),
-        "construction_icon":   load_templates("ministry/construction_icon/construction_icon.png"),
+        "map":                 load_templates(str(TEMPLATES_DIR / "ministry/map.png")),
+        "search":              load_templates(str(TEMPLATES_DIR / "ministry/search.png")),
+        "special":             load_templates(str(TEMPLATES_DIR / "ministry/special.png")),
+        "go_capital":          load_templates(str(TEMPLATES_DIR / "ministry/go_capital.png")),
+        "pres_palace":         load_templates(str(TEMPLATES_DIR / "ministry/pres_palace.png")),
+        "position":            load_templates(str(TEMPLATES_DIR / "ministry/position.png")),
+        "sec_constr":          load_templates(str(TEMPLATES_DIR / "ministry/sec_construction.png")),
+        "sec_agriculture":     load_templates(str(TEMPLATES_DIR / "ministry/sec_agriculture.png")),
+        "sec_science":         load_templates(str(TEMPLATES_DIR / "ministry/sec_science.png")),
+        "apply":               load_templates(str(TEMPLATES_DIR / "ministry/apply.png")),
+        "confirm":             load_templates(str(TEMPLATES_DIR / "ministry/confirm.png")),
+        "sec_constr_title":    load_templates(str(TEMPLATES_DIR / "ministry/sec_constr_title.png")),
+        "sec_science_title":   load_templates(str(TEMPLATES_DIR / "ministry/sec_science_title.png")),
+        "go_hq":               load_templates(str(TEMPLATES_DIR / "ministry/go_hq.png")),
+        "nickname":            load_templates(str(TEMPLATES_DIR / "ministry/nickname_auwia81.png")),
+        "science_icon":        load_templates(str(TEMPLATES_DIR / "ministry/science_icon/science_icon.png")),
+        "construction_icon":   load_templates(str(TEMPLATES_DIR / "ministry/construction_icon/construction_icon.png")),
     }
 
 # ============================================================

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from project_paths import TEMPLATES_DIR
 from core.game_calendar import game_weekday
 
 import cv2
@@ -43,8 +44,8 @@ RESEARCH_SWIPE = (700, 1508, 610, 80, 713)
 
 # ordine = priorità
 RESEARCH_PRIORITIES = [
-    ("field", "research/field.png"),
-    ("army building", "research/army_building.png"),
+    ("field", str(TEMPLATES_DIR / "research/field.png")),
+    ("army building", str(TEMPLATES_DIR / "research/army_building.png")),
 ]
 
 # rilevamento nodi
@@ -367,14 +368,14 @@ class ResearchFlow:
         self.log(f"[RESEARCH] workflow mode={self.research_mode}")
 
         self.templates = {
-            "start": load_templates("research/start.png"),
-            "lab": load_templates("research/lab_icon.png"),
-            "rapid": load_templates("research/rapid_grow.png"),
-            "recommended": load_templates("research/recommended.png") or load_templates("donation/recommended.png") or load_templates("recommended.png"),
-            "research": load_templates("research/research_button.png"),
-            "help": load_templates("research/help_button.png"),
-            "replenish": load_templates("research/replenish.png"),
-            "confirm": load_templates("research/confirm.png"),
+            "start": load_templates(str(TEMPLATES_DIR / "research/start.png")),
+            "lab": load_templates(str(TEMPLATES_DIR / "research/lab_icon.png")),
+            "rapid": load_templates(str(TEMPLATES_DIR / "research/rapid_grow.png")),
+            "recommended": load_templates(str(TEMPLATES_DIR / "research/recommended.png")) or load_templates(str(TEMPLATES_DIR / "donation/recommended.png")) or load_templates("recommended.png"),
+            "research": load_templates(str(TEMPLATES_DIR / "research/research_button.png")),
+            "help": load_templates(str(TEMPLATES_DIR / "research/help_button.png")),
+            "replenish": load_templates(str(TEMPLATES_DIR / "research/replenish.png")),
+            "confirm": load_templates(str(TEMPLATES_DIR / "research/confirm.png")),
         }
 
         self.research_priorities = [

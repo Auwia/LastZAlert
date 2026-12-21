@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import time
 import re
@@ -22,7 +23,7 @@ from core.workflow_manager import Workflow, WORKFLOW_MANAGER
 
 
 BASE_DIR = PROJECT_ROOT
-TEMPL_DIR = BASE_DIR / "vault"
+TEMPL_DIR = TEMPLATES_DIR / "vault"
 PROGRESS_FILE = BASE_DIR / "vault_progress.txt"
 
 THR = 0.90

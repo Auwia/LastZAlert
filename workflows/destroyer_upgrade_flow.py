@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 import time
 from pathlib import Path
@@ -13,7 +14,7 @@ from core.workflow_manager import WORKFLOW_MANAGER, Workflow
 
 
 BASE_DIR = PROJECT_ROOT
-TEMPL_DIR = BASE_DIR / "destroyer_upgrade"
+TEMPL_DIR = TEMPLATES_DIR / "destroyer_upgrade"
 
 STATE_TIMEOUT = 8.0
 ACTION_DELAY = 1.5

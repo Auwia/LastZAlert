@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from project_paths import TEMPLATES_DIR
 from project_paths import PROJECT_ROOT
 from pathlib import Path
 import cv2
@@ -8,7 +9,7 @@ import cv2
 THR_WORKERS = 0.99
 
 TEMPLATE_WORKER_FREE = (
-    PROJECT_ROOT
+    TEMPLATES_DIR
     / "building"
     / "worker_free.png"
 )
