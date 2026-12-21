@@ -18,6 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from hero_settings import read_hero_upgrades, write_hero_upgrades
 from donation_settings import (
     read_donation_settings,
     write_donation_settings,
@@ -41,6 +42,8 @@ from flow_control import (
     set_treasure_flow_mode,
     get_research_flow_mode,
     set_research_flow_mode,
+    get_research_priority,
+    set_research_priority,
 )
 
 # =========================
@@ -780,6 +783,24 @@ HTML = """<!doctype html>
           </div>
 
           <label class="flow-switch">
+            <span>VAULT</span>
+            <input id="vaultSwitch" type="checkbox"
+                   onchange="confirmFlowChange('vault', this)">
+          </label>
+
+          <label class="flow-switch">
+            <span>KILL ZOMBIE</span>
+            <input id="killZombieSwitch" type="checkbox"
+                   onchange="confirmFlowChange('kill_zombie', this)">
+          </label>
+
+          <label class="flow-switch">
+            <span>TRUCK</span>
+            <input id="truckSwitch" type="checkbox"
+                   onchange="confirmFlowChange('truck', this)">
+          </label>
+
+          <label class="flow-switch">
             <span>DONATION</span>
             <input id="donationSwitch" type="checkbox"
                    onchange="confirmFlowChange('donation', this)">
@@ -863,6 +884,31 @@ HTML = """<!doctype html>
             </select>
           </div>
 
+          <div class="flow-switch"
+               id="researchPriorityRow"
+               style="display:none">
+            <label for="researchPrioritySelect">
+              Research first priority
+            </label>
+
+            <select
+              id="researchPrioritySelect"
+              onchange="setResearchPriority(this.value)"
+              style="max-width:210px;padding:7px;
+                     background:#1d252e;color:white;
+                     border:1px solid #555;border-radius:6px"
+            >
+              <option value="field">
+                Field → Army Building
+              </option>
+              <option value="army building">
+                Army Building → Field
+              </option>
+            </select>
+          </div>
+
+
+
           <label class="flow-switch">
             <span>RALLY</span>
             <input id="rallySwitch" type="checkbox"
@@ -872,10 +918,33 @@ HTML = """<!doctype html>
           <div id="rallyMonsterGrid" class="rally-monster-grid"></div>
 
           <label class="flow-switch">
+            <span>TANK</span>
+            <input id="tankSwitch" type="checkbox"
+                   onchange="confirmFlowChange('tank', this)">
+          </label>
+
+          <label class="flow-switch">
             <span>HERO</span>
             <input id="heroSwitch" type="checkbox"
                    onchange="setFlowEnabled('hero', this.checked)">
           </label>
+
+          <div class="heal-row">
+            <label>
+              Hero upgrades:
+              <input id="heroUpgradesInput"
+                     type="number"
+                     min="1"
+                     max="20"
+                     step="1"
+                     value="1"
+                     style="width:65px"
+                     oninput="heroUpgradesDirty = true">
+            </label>
+            <button id="heroUpgradesBtn"
+                    onclick="saveHeroUpgrades()">SET</button>
+          </div>
+
 
           <label class="flow-switch">
             <span>BOUNTY</span>
@@ -944,12 +1013,16 @@ HTML = """<!doctype html>
       hq: document.getElementById("hqSwitch"),
       heal: document.getElementById("healSwitch"),
       donation: document.getElementById("donationSwitch"),
+      truck: document.getElementById("truckSwitch"),
+      kill_zombie: document.getElementById("killZombieSwitch"),
+      vault: document.getElementById("vaultSwitch"),
       ministry: document.getElementById("ministrySwitch"),
       forziere: document.getElementById("forziereSwitch"),
       generic: document.getElementById("genericSwitch"),
       research: document.getElementById("researchSwitch"),
       rally: document.getElementById("rallySwitch"),
       hero: document.getElementById("heroSwitch"),
+      tank: document.getElementById("tankSwitch"),
       bounty: document.getElementById("bountySwitch")
     };
 
@@ -1066,7 +1139,7 @@ HTML = """<!doctype html>
         allWorkflowsBtn.textContent = "⚡ ALL WF: OFF";
         allWorkflowsBtn.classList.add("master-off");
         allWorkflowsBtn.title =
-          "Click to enable all workflows";
+          "Click to restore previous workflow configuration";
 
       } else {
         allWorkflowsBtn.textContent =
@@ -1080,72 +1153,111 @@ HTML = """<!doctype html>
         );
 
         allWorkflowsBtn.title =
-          "Click to enable all workflows";
+          "Click to disable all workflows";
       }
     }
 
 
     async function toggleAllWorkflows() {
-      const switches = [
-        ...Object.values(flowSwitches),
-        ...Object.values(ministrySwitches)
-      ].filter(Boolean);
+      const storageKey = "lastz_workflows_before_pause";
 
-      const allEnabled =
-        switches.length > 0 &&
-        switches.every(sw => sw.checked);
+      const flows = Object.entries(flowSwitches)
+        .filter(([name, sw]) => sw);
 
-      // If everything is ON -> switch everything OFF.
-      // Otherwise -> switch everything ON.
-      const newState = !allEnabled;
-      if (!window.confirm(
-        "Confermi di voler " + (newState ? "ATTIVARE" : "DISATTIVARE") +
-        " TUTTI i workflow?"
-      )) {
-        return;
-      }
+      const ministries = Object.entries(ministrySwitches)
+        .filter(([name, sw]) => sw);
 
-      allWorkflowsBtn.disabled = true;
+      const allDisabled = [...flows, ...ministries]
+        .every(([name, sw]) => !sw.checked);
 
-      setStatus(
-        newState
-          ? "Attivazione di tutti i workflow…"
-          : "Disattivazione di tutti i workflow…"
-      );
+      const restoring = allDisabled;
 
       try {
-        for (const [flow, sw] of Object.entries(flowSwitches)) {
-          if (sw.checked !== newState) {
-            await setFlowEnabled(flow, newState);
+        let saved = JSON.parse(
+          localStorage.getItem(storageKey) || "null"
+        );
+
+        if (restoring && !saved) {
+          setStatus(
+            "Nessuna configurazione precedente salvata",
+            "err"
+          );
+          return;
+        }
+
+        if (!window.confirm(
+          restoring
+            ? "Ripristinare i workflow precedentemente attivi?"
+            : "Mettere in pausa tutti i workflow?"
+        )) {
+          return;
+        }
+
+        allWorkflowsBtn.disabled = true;
+
+        if (!restoring && !saved) {
+          saved = {
+            flows: Object.fromEntries(
+              flows.map(([name, sw]) => [name, sw.checked])
+            ),
+            ministries: Object.fromEntries(
+              ministries.map(([name, sw]) => [name, sw.checked])
+            )
+          };
+
+          localStorage.setItem(
+            storageKey,
+            JSON.stringify(saved)
+          );
+        }
+
+        setStatus(
+          restoring
+            ? "Ripristino configurazione workflow..."
+            : "Disattivazione di tutti i workflow..."
+        );
+
+        for (const [name, sw] of flows) {
+          const target = restoring
+            ? saved.flows[name] === true
+            : false;
+
+          if (sw.checked !== target) {
+            await setFlowEnabled(name, target);
           }
         }
 
-        for (const [ministry, sw] of Object.entries(ministrySwitches)) {
-          if (sw.checked !== newState) {
-            await setMinistryEnabled(
-              ministry,
-              newState
-            );
+        for (const [name, sw] of ministries) {
+          const target = restoring
+            ? saved.ministries[name] === true
+            : false;
+
+          if (sw.checked !== target) {
+            await setMinistryEnabled(name, target);
           }
         }
-
-        updateAllWorkflowsButton();
-
-        const finalSwitches = [
-          ...Object.values(flowSwitches),
-          ...Object.values(ministrySwitches)
-        ].filter(Boolean);
 
         const success =
-          finalSwitches.every(
-            sw => sw.checked === newState
+          flows.every(([name, sw]) =>
+            sw.checked === (
+              restoring ? saved.flows[name] === true : false
+            )
+          ) &&
+          ministries.every(([name, sw]) =>
+            sw.checked === (
+              restoring ? saved.ministries[name] === true : false
+            )
           );
 
         if (success) {
+          if (restoring) {
+            localStorage.removeItem(storageKey);
+          }
+
           setStatus(
-            newState
-              ? "Tutti i workflow sono ON"
-              : "Tutti i workflow sono OFF",
+            restoring
+              ? "Configurazione precedente ripristinata"
+              : "Tutti i workflow sono in pausa",
             "ok"
           );
         } else {
@@ -1154,6 +1266,9 @@ HTML = """<!doctype html>
             "err"
           );
         }
+
+      } catch (err) {
+        setStatus("Errore workflow: " + err.message, "err");
 
       } finally {
         allWorkflowsBtn.disabled = false;
@@ -1764,12 +1879,27 @@ HTML = """<!doctype html>
           researchSelect.value = data.research_flow_mode;
         }
 
+        const prioritySelect =
+          document.getElementById("researchPrioritySelect");
+
+        if (prioritySelect && !prioritySelect.disabled
+            && data.research_priority) {
+          prioritySelect.value = data.research_priority;
+        }
+
+        updateResearchPriorityVisibility();
+
         if (data.donation_settings && !donationSettingsDirty) {
           document.getElementById("donationYellowTaps").value =
             data.donation_settings.yellow_taps;
 
           document.getElementById("donationYellowInterval").value =
             data.donation_settings.yellow_interval;
+        }
+
+        if (data.hero_upgrades !== undefined && !heroUpgradesDirty) {
+          document.getElementById("heroUpgradesInput").value =
+            data.hero_upgrades;
         }
 
         if (data.heal_batch !== undefined && data.heal_batch !== null) {
@@ -1947,6 +2077,53 @@ HTML = """<!doctype html>
       }
     }
 
+    let heroUpgradesDirty = false;
+
+    async function saveHeroUpgrades() {
+
+      const input = document.getElementById("heroUpgradesInput");
+      const btn = document.getElementById("heroUpgradesBtn");
+      const value = Number(input.value);
+
+      if (!Number.isInteger(value) || value < 1 || value > 20) {
+        setStatus("Invalid Hero upgrades (1-20)", "err");
+        return;
+      }
+
+      btn.disabled = true;
+      input.disabled = true;
+
+      try {
+
+        const r = await fetch("/action/set-hero-upgrades", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({value})
+        });
+
+        const data = await r.json();
+
+        if (!data.ok) {
+          setStatus(data.error || "Hero settings error", "err");
+          return;
+        }
+
+        input.value = data.value;
+        heroUpgradesDirty = false;
+
+        setStatus("Hero upgrades saved: " + data.value, "ok");
+
+      } catch (e) {
+
+        setStatus("Hero settings error", "err");
+
+      } finally {
+
+        btn.disabled = false;
+        input.disabled = false;
+      }
+    }
+
     let donationSettingsDirty = false;
 
     async function saveDonationSettings() {
@@ -2030,6 +2207,61 @@ HTML = """<!doctype html>
 
 
 
+    function updateResearchPriorityVisibility() {
+      const mode = document.getElementById("researchModeSelect");
+      const row = document.getElementById("researchPriorityRow");
+
+      if (mode && row) {
+        row.style.display =
+          mode.value === "image_scan" ? "flex" : "none";
+      }
+    }
+
+    async function setResearchPriority(priority) {
+      const select =
+        document.getElementById("researchPrioritySelect");
+
+      select.disabled = true;
+
+      try {
+        const response = await fetch(
+          "/action/set-research-priority",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({priority: priority})
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || "Save failed");
+        }
+
+        select.value = data.priority;
+
+        setStatus(
+          "Research first priority: " + data.priority,
+          "ok"
+        );
+
+      } catch (error) {
+        setStatus(
+          "Research priority error: " + error.message,
+          "err"
+        );
+
+        select.disabled = false;
+        await fetchConfig();
+
+      } finally {
+        select.disabled = false;
+      }
+    }
+
     async function setResearchMode(mode) {
       const select =
         document.getElementById("researchModeSelect");
@@ -2055,6 +2287,7 @@ HTML = """<!doctype html>
         }
 
         select.value = data.mode;
+        updateResearchPriorityVisibility();
 
         setStatus(
           "Research mode: " + data.mode.toUpperCase() +
@@ -2818,6 +3051,7 @@ class Handler(BaseHTTPRequestHandler):
                 "icon_template_path": str(ICON_TEMPLATE_PATH),
                 "heal_batch_path": str(HEAL_BATCH_PATH),
                 "heal_batch": read_heal_batch(),
+            "hero_upgrades": read_hero_upgrades(),
             "donation_settings": read_donation_settings(),
                 "flows": get_all_flow_states(),
                 "ministries": get_all_ministry_states(),
@@ -2825,6 +3059,7 @@ class Handler(BaseHTTPRequestHandler):
                 "treasure_flow_mode": get_treasure_flow_mode(),
                 "treasure_record_enabled": is_treasure_record_enabled(),
                 "research_flow_mode": get_research_flow_mode(),
+                "research_priority": get_research_priority(),
             })
 
         return text_response(self, 404, "404 Not Found\n")
@@ -2848,11 +3083,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/action/set-touch-grab":
             return self.handle_set_touch_grab()
 
+        if self.path == "/action/set-hero-upgrades":
+            return self.handle_set_hero_upgrades()
+
         if self.path == "/action/set-donation-settings":
             return self.handle_set_donation_settings()
 
         if self.path == "/action/set-heal-batch":
             return self.handle_set_heal_batch()
+
+        if self.path == "/action/set-research-priority":
+            return self.handle_set_research_priority()
 
         if self.path == "/action/set-research-mode":
             return self.handle_set_research_mode()
@@ -2936,6 +3177,30 @@ class Handler(BaseHTTPRequestHandler):
         if length > 0:
             return self.rfile.read(length)
         return b""
+
+    def handle_set_research_priority(self):
+        try:
+            payload = json.loads(
+                self.read_request_body().decode("utf-8")
+            )
+
+            if not isinstance(payload, dict):
+                raise ValueError("Expected JSON object")
+
+            priority = set_research_priority(
+                payload.get("priority", "")
+            )
+
+            return json_response(self, 200, {
+                "ok": True,
+                "priority": priority,
+            })
+
+        except Exception as exc:
+            return json_response(self, 400, {
+                "ok": False,
+                "error": str(exc),
+            })
 
     def handle_set_research_mode(self):
         try:
@@ -3161,6 +3426,26 @@ class Handler(BaseHTTPRequestHandler):
 
         except OSError as exc:
             return json_response(self, 500, {
+                "ok": False,
+                "error": str(exc),
+            })
+
+    def handle_set_hero_upgrades(self):
+
+        try:
+            raw = self.read_request_body()
+            payload = json.loads(raw.decode("utf-8") or "{}")
+
+            value = write_hero_upgrades(payload.get("value"))
+
+            return json_response(self, 200, {
+                "ok": True,
+                "value": value,
+            })
+
+        except Exception as exc:
+
+            return json_response(self, 400, {
                 "ok": False,
                 "error": str(exc),
             })
